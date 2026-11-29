@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-// 근거: docs/규칙.md:16~33 (BR-PRG-01~07)
+// 근거: docs/규칙.md:25-42 (BR-PRG-01~07)
 class MailDecisionTest {
 
 	static Progress p(Stage stage, int round, Outcome outcome) {
@@ -29,7 +29,7 @@ class MailDecisionTest {
 	static final MailDecision REVIEW = new MailDecision.Review();
 
 	@Nested
-	class BR_PRG_02_분류별_반영값 { // docs/규칙.md:17-27
+	class BR_PRG_02_분류별_반영값 { // BR-PRG-02 docs/규칙.md:26-36
 
 		@Test
 		void 지원접수는_지원완료로() {
@@ -67,7 +67,7 @@ class MailDecisionTest {
 				.isEqualTo(apply(Stage.APPLIED, 1, FAILED));
 		}
 
-		// BR-MAIL-04와 같은 내용 (docs/규칙.md:27, :48)
+		// BR-MAIL-04와 같은 내용 (docs/규칙.md:36, :57)
 		@ParameterizedTest
 		@EnumSource(Stage.class)
 		void 무관은_반영하지_않는다(Stage stage) {
@@ -77,7 +77,7 @@ class MailDecisionTest {
 	}
 
 	@Nested
-	class BR_PRG_03_종료된_지원 { // docs/규칙.md:29
+	class BR_PRG_03_종료된_지원 { // BR-PRG-03 docs/규칙.md:38
 
 		@ParameterizedTest
 		@EnumSource(value = Outcome.class, names = { "PASSED", "FAILED", "WITHDRAWN" })
@@ -95,7 +95,7 @@ class MailDecisionTest {
 	}
 
 	@Nested
-	class BR_PRG_04_뒤로_가는_지원접수 { // docs/규칙.md:16, :30
+	class BR_PRG_04_뒤로_가는_지원접수 { // BR-PRG-04, BR-PRG-01 docs/규칙.md:39, :25
 
 		@ParameterizedTest
 		@EnumSource(value = Stage.class, names = { "DOCUMENT_PASSED", "CODING_TEST", "INTERVIEW" })
@@ -106,7 +106,7 @@ class MailDecisionTest {
 	}
 
 	@Nested
-	class BR_PRG_05_뒤로_가는_그밖의_메일 { // docs/규칙.md:16, :31
+	class BR_PRG_05_뒤로_가는_그밖의_메일 { // BR-PRG-05, BR-PRG-01 docs/규칙.md:40, :25
 
 		@Test
 		void 서류합격이_코딩테스트보다_앞이면_확인함() {
@@ -126,7 +126,7 @@ class MailDecisionTest {
 	}
 
 	@Nested
-	class BR_PRG_06_같은_단계 { // docs/규칙.md:32
+	class BR_PRG_06_같은_단계 { // BR-PRG-06 docs/규칙.md:41
 
 		@Test
 		void 지원완료에_지원접수는_무시() {
@@ -146,7 +146,7 @@ class MailDecisionTest {
 	}
 
 	@Nested
-	class BR_PRG_07_면접_차수 { // docs/규칙.md:16, :33
+	class BR_PRG_07_면접_차수 { // BR-PRG-07, BR-PRG-01 docs/규칙.md:42, :25
 
 		@Test
 		void 차수_없고_면접_전이면_1차() {

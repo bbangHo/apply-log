@@ -66,7 +66,7 @@ class ApplicationServiceTest {
 	}
 
 	@Nested
-	class BR_APP_01_등록 { // docs/규칙.md:10
+	class BR_APP_01_등록 { // BR-APP-01 docs/규칙.md:10
 
 		@Test
 		void 회사_이름만으로_등록하면_관심() {
@@ -109,7 +109,7 @@ class ApplicationServiceTest {
 	}
 
 	@Test
-	void BR_APP_02_같은_회사에_진행_중인_지원_여러_건() { // docs/규칙.md:11
+	void BR_APP_02_같은_회사에_진행_중인_지원_여러_건() { // BR-APP-02 docs/규칙.md:11
 		Application first = register("토스");
 		Application second = register("토스");
 
@@ -173,7 +173,7 @@ class ApplicationServiceTest {
 	}
 
 	@Test
-	void BR_APP_03_삭제하면_단계_이력도_함께_지운다() { // docs/규칙.md:12
+	void BR_APP_03_삭제하면_단계_이력도_함께_지운다() { // BR-APP-03 docs/규칙.md:12
 		Application app = register("카카오");
 		change(app, APPLIED, 1, IN_PROGRESS);
 		Application other = register("네이버");
@@ -189,7 +189,7 @@ class ApplicationServiceTest {
 	}
 
 	@Nested
-	class BR_PRG_08_단계_이력 { // docs/규칙.md:43, I4 docs/규칙.md:103
+	class BR_PRG_08_단계_이력 { // BR-PRG-08 docs/규칙.md:43, I4 docs/규칙.md:103
 
 		@Test
 		void 등록하면_수동_이력이_하나_생긴다() {
@@ -265,7 +265,7 @@ class ApplicationServiceTest {
 	}
 
 	@Nested
-	class BR_PRG_10_직접_변경 { // docs/규칙.md:49
+	class BR_PRG_10_직접_변경 { // BR-PRG-10 docs/규칙.md:49
 
 		@Test
 		void 앞_단계로도_바꿀_수_있다() {
@@ -298,7 +298,7 @@ class ApplicationServiceTest {
 	}
 
 	@Nested
-	class BR_PRG_11_종료된_지원을_다른_단계로 { // docs/규칙.md:50
+	class BR_PRG_11_종료된_지원을_다른_단계로 { // BR-PRG-11 docs/규칙.md:50
 
 		@Test
 		void 결과는_진행중이_되고_이력에_남는다() {
@@ -323,7 +323,7 @@ class ApplicationServiceTest {
 	}
 
 	@Nested
-	class BR_PRG_09_되돌리기 { // docs/규칙.md:44-48
+	class BR_PRG_09_되돌리기 { // BR-PRG-09 docs/규칙.md:44-48
 
 		@Test
 		void 가장_최근_메일_이력은_묻지_않고_이_시점으로() {
@@ -418,7 +418,7 @@ class ApplicationServiceTest {
 	}
 
 	@Nested
-	class BR_USR_01_다른_사용자의_지원 { // docs/규칙.md:16
+	class BR_USR_01_다른_사용자의_지원 { // BR-USR-01 docs/규칙.md:16
 
 		long stranger;
 
