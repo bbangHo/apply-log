@@ -148,6 +148,21 @@ class ApplicationServiceTest {
 			assertThat(current(b).companyName()).isEqualTo("카카오");
 		}
 
+		// 추천값(미확정): 공고 제목을 비우면 공고를 뗀다. 근거는 규칙.md가 아니라 내가 쓴 계약 docs/api/openapi.yaml:57
+		@Test
+		void 공고_제목을_비우면_공고를_뗀다() {
+			Application app = service.register(user,
+					new NewApplication("카카오", "백엔드", "https://example.com", LocalDate.of(2026, 12, 1), null));
+
+			Application updated = service.updateInfo(user, app.id(), new ApplicationInfo("카카오", null, null, null));
+
+			assertThat(updated.postingTitle()).isNull();
+			assertThat(updated.postingUrl()).isNull();
+			assertThat(updated.deadline()).isNull();
+			assertThat(TestDb.jdbc().sql("SELECT count(*) FROM postings WHERE user_id = ?").param(user)
+				.query(Integer.class).single()).isZero();
+		}
+
 		@Test
 		void 회사_이름이_비면_거부() {
 			Application app = register("카카오");
@@ -210,8 +225,8 @@ class ApplicationServiceTest {
 		@Test
 		void 같은_값으로_직접_변경하면_이력이_늘지_않는다() {
 			Application app = registerAt(APPLIED);
-			change(app, APPLIED, 1, IN_PROGRESS);
 
+			assertThat(change(app, APPLIED, 1, IN_PROGRESS)).isEqualTo(app); // 응답은 지금 지원: docs/api/openapi.yaml:100
 			assertThat(history(app)).hasSize(1);
 		}
 
