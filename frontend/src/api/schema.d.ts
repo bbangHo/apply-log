@@ -30,7 +30,7 @@ export interface paths {
         /** 지원 목록 (최근 변경 순) */
         get: operations["listApplications"];
         put?: never;
-        /** 지원 등록. 결과는 진행중, 차수는 1로 시작하고 단계 이력(수동)을 하나 남긴다. */
+        /** 지원 등록 (BR-APP-01). 단계를 안 보내면 관심. 결과는 진행중, 차수는 1로 시작하고 단계 이력(수동)을 하나 남긴다. */
         post: operations["registerApplication"];
         delete?: never;
         options?: never;
@@ -52,7 +52,8 @@ export interface paths {
         /** 지원의 회사·공고 정보 수정. 공고 제목을 비우면 공고를 뗀다. */
         put: operations["updateApplicationInfo"];
         post?: never;
-        delete?: never;
+        /** 지원 삭제 (BR-APP-03). 단계 이력도 함께 지운다. 확인은 화면에서 받는다. */
+        delete: operations["deleteApplication"];
         options?: never;
         head?: never;
         patch?: never;
@@ -69,7 +70,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 직접 변경 (BR-PRG-10). 값이 바뀌면 단계 이력(수동)을 남긴다. */
+        /**
+         * 직접 변경 (BR-PRG-10). 값이 바뀌면 단계 이력(수동)을 남긴다.
+         *     종료된 지원을 다른 단계로 옮기면 결과는 진행중이 된다 (BR-PRG-11).
+         */
         put: operations["changeProgress"];
         post?: never;
         delete?: never;
@@ -164,7 +168,8 @@ export interface components {
             deadline?: string | null;
         };
         NewApplication: components["schemas"]["ApplicationInfo"] & {
-            stage: components["schemas"]["Stage"];
+            /** @description 없으면 관심 (BR-APP-01) */
+            stage?: components["schemas"]["Stage"];
         };
         /** @description 지원 */
         Application: {
@@ -323,6 +328,34 @@ export interface operations {
             };
             /** @description 입력 오류 */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 지원 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 지원 id */
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 삭제함 */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
