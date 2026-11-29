@@ -1,0 +1,16 @@
+# 비밀값: .env.example만 커밋한다
+.env
+.env.*
+!.env.example
+
+# 실제 메일은 절대 커밋하지 않는다 (프로토타입·테스트용 원본 메일 보관 폴더)
+private/
+
+# 빌드 산출물
+build/
+.gradle/
+node_modules/
+dist/
+*.log
+.idea/
+.vscode/
