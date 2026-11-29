@@ -60,9 +60,9 @@ CREATE TABLE mail_events (
 CREATE TABLE stage_changes (                     -- 단계 이력
   id              BIGSERIAL PRIMARY KEY,
   application_id  BIGINT NOT NULL REFERENCES applications(id),
-  stage           TEXT NOT NULL,                 -- 바뀐 뒤 값. 직전 값은 이전 행
+  stage           TEXT NOT NULL CHECK (stage IN ('INTERESTED','APPLIED','DOCUMENT_PASSED','CODING_TEST','INTERVIEW')),  -- 바뀐 뒤 값. 직전 값은 이전 행
   stage_round     SMALLINT NOT NULL,
-  outcome         TEXT NOT NULL,
+  outcome         TEXT NOT NULL CHECK (outcome IN ('IN_PROGRESS','PASSED','FAILED','WITHDRAWN')),
   source          TEXT NOT NULL CHECK (source IN ('MANUAL','MAIL','POSTING_PASTE')),  -- 변경 출처
   mail_event_id   BIGINT REFERENCES mail_events(id),   -- 근거 메일
   reverted_at     TIMESTAMPTZ,                   -- 되돌리기한 시각
