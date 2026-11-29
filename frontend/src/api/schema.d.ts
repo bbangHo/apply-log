@@ -20,6 +20,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 지원 목록 (최근 변경 순) */
+        get: operations["listApplications"];
+        put?: never;
+        /** 지원 등록. 결과는 진행중, 차수는 1로 시작하고 단계 이력(수동)을 하나 남긴다. */
+        post: operations["registerApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/applications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 지원 id */
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 지원의 회사·공고 정보 수정. 공고 제목을 비우면 공고를 뗀다. */
+        put: operations["updateApplicationInfo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/applications/{id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 지원 id */
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 직접 변경 (BR-PRG-10). 값이 바뀌면 단계 이력(수동)을 남긴다. */
+        put: operations["changeProgress"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/applications/{id}/stage-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 지원 id */
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        /** 단계 이력 (오래된 것부터) */
+        get: operations["listStageChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stage-changes/{id}/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 단계 이력 id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 되돌리기 (BR-PRG-09). 변경 출처가 메일인 이력만 된다.
+         *     되돌리지 않은 이력 중 가장 최근이면 choice와 상관없이 "이 시점으로 되돌리기"로 처리한다.
+         *     가장 최근이 아니면 choice가 꼭 있어야 한다.
+         */
+        post: operations["revertStageChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -28,9 +130,95 @@ export interface components {
             /** @enum {string} */
             status: "UP";
         };
+        /**
+         * @description 단계 (BR-PRG-01 순서)
+         * @enum {string}
+         */
+        Stage: "INTERESTED" | "APPLIED" | "DOCUMENT_PASSED" | "CODING_TEST" | "INTERVIEW";
+        /**
+         * @description 결과
+         * @enum {string}
+         */
+        Outcome: "IN_PROGRESS" | "PASSED" | "FAILED" | "WITHDRAWN";
+        /**
+         * @description 변경 출처
+         * @enum {string}
+         */
+        ChangeSource: "MANUAL" | "MAIL" | "POSTING_PASTE";
+        /** @description 단계·차수·결과 */
+        Progress: {
+            stage: components["schemas"]["Stage"];
+            /** @description 차수 */
+            round: number;
+            outcome: components["schemas"]["Outcome"];
+        };
+        /** @description 회사·공고 정보 */
+        ApplicationInfo: {
+            companyName: string;
+            postingTitle?: string | null;
+            postingUrl?: string | null;
+            /**
+             * Format: date
+             * @description 마감일
+             */
+            deadline?: string | null;
+        };
+        NewApplication: components["schemas"]["ApplicationInfo"] & {
+            stage: components["schemas"]["Stage"];
+        };
+        /** @description 지원 */
+        Application: {
+            /** Format: int64 */
+            id: number;
+            companyName: string;
+            postingTitle?: string | null;
+            postingUrl?: string | null;
+            /** Format: date */
+            deadline?: string | null;
+            stage: components["schemas"]["Stage"];
+            round: number;
+            outcome: components["schemas"]["Outcome"];
+            /**
+             * Format: date-time
+             * @description 최근 변경 시각
+             */
+            updatedAt: string;
+        };
+        /** @description 단계 이력. 단계·차수·결과는 바뀐 뒤 값이다. */
+        StageChange: {
+            /** Format: int64 */
+            id: number;
+            stage: components["schemas"]["Stage"];
+            round: number;
+            outcome: components["schemas"]["Outcome"];
+            source: components["schemas"]["ChangeSource"];
+            /**
+             * Format: int64
+             * @description 근거 메일 id (메일 출처일 때)
+             */
+            mailEventId?: number | null;
+            /**
+             * Format: date-time
+             * @description 되돌린 시각. 없으면 되돌리지 않은 이력이다.
+             */
+            revertedAt?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RevertRequest: {
+            /**
+             * @description ROLLBACK_TO_HERE: 이 시점으로 되돌리기.
+             *     MARK_MAIL_ONLY: 이 메일만 틀렸다고 표시.
+             * @enum {string|null}
+             */
+            choice?: "ROLLBACK_TO_HERE" | "MARK_MAIL_ONLY" | null;
+        };
     };
     responses: never;
-    parameters: never;
+    parameters: {
+        /** @description 지원 id */
+        ApplicationId: number;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -54,6 +242,217 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Health"];
                 };
+            };
+        };
+    };
+    listApplications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 지원 목록 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"][];
+                };
+            };
+        };
+    };
+    registerApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewApplication"];
+            };
+        };
+        responses: {
+            /** @description 등록한 지원 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"];
+                };
+            };
+            /** @description 회사 이름이 비었거나, 공고 제목 없이 공고 URL·마감일을 보냄 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateApplicationInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 지원 id */
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationInfo"];
+            };
+        };
+        responses: {
+            /** @description 수정한 지원 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"];
+                };
+            };
+            /** @description 입력 오류 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 지원 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    changeProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 지원 id */
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Progress"];
+            };
+        };
+        responses: {
+            /** @description 바뀐 지원 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"];
+                };
+            };
+            /** @description 입력 오류 (차수 1 미만 등) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 지원 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listStageChanges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 지원 id */
+                id: components["parameters"]["ApplicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 단계 이력 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageChange"][];
+                };
+            };
+            /** @description 지원 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revertStageChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 단계 이력 id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RevertRequest"];
+            };
+        };
+        responses: {
+            /** @description 되돌린 뒤의 지원 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"];
+                };
+            };
+            /** @description 가장 최근 이력이 아닌데 choice가 없음 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 단계 이력 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 메일 출처가 아니거나 이미 되돌린 이력 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
