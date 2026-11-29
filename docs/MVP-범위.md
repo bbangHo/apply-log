@@ -26,6 +26,11 @@
 - 대화형 에이전트
 - 마케터 직군
 
+## 서비스화 대비
+
+- 지금 넣는 것: 사용자 단위 조회(BR-USR-01), 연쇄 삭제(BR-USR-02), LLM 호출 기록(BR-LLM-01)
+- 공개할 때 할 일: [서비스화-계획.md](서비스화-계획.md)
+
 ## 스택
 
 - Spring Boot + PostgreSQL + React(Vite), Docker Compose
