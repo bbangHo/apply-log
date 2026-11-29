@@ -1,0 +1,50 @@
+# 모든 포트는 127.0.0.1에만 연다(외부 접속 금지).
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: applylog
+      POSTGRES_USER: ${DB_USERNAME:-applylog}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-applylog}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d applylog"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/applylog
+      DB_USERNAME: ${DB_USERNAME:-applylog}
+      DB_PASSWORD: ${DB_PASSWORD:-applylog}
+      # ADR 0003: 기본은 호스트에 설치한 Ollama
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      # ADR 0001: Gmail 채용 라벨을 IMAP으로 읽는다
+      GMAIL_ADDRESS: ${GMAIL_ADDRESS:-}
+      GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:-}
+      GMAIL_LABEL: ${GMAIL_LABEL:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    environment:
+      API_TARGET: http://backend:8080
+    ports:
+      - "127.0.0.1:5173:5173"
+
+volumes:
+  pgdata:
