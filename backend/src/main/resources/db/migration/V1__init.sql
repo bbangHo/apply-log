@@ -7,7 +7,7 @@ CREATE TABLE users (
 
 CREATE TABLE companies (
   id          BIGSERIAL PRIMARY KEY,
-  user_id     BIGINT NOT NULL REFERENCES users(id),
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name        TEXT NOT NULL,
   -- 매칭 보조용. 채용 솔루션(그리팅 등)이 대신 보내는 메일이 많아 발신 도메인만으로는 못 찾는다.
   mail_domains TEXT[] NOT NULL DEFAULT '{}',
@@ -17,7 +17,7 @@ CREATE TABLE companies (
 
 CREATE TABLE postings (
   id          BIGSERIAL PRIMARY KEY,
-  user_id     BIGINT NOT NULL REFERENCES users(id),
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   company_id  BIGINT NOT NULL REFERENCES companies(id),
   title       TEXT NOT NULL,
   url         TEXT,
@@ -28,7 +28,7 @@ CREATE TABLE postings (
 
 CREATE TABLE applications (
   id              BIGSERIAL PRIMARY KEY,
-  user_id         BIGINT NOT NULL REFERENCES users(id),
+  user_id         BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   company_id      BIGINT NOT NULL REFERENCES companies(id),
   posting_id      BIGINT UNIQUE REFERENCES postings(id),   -- 지원 1건에 공고 0~1건
   stage           TEXT NOT NULL CHECK (stage IN ('INTERESTED','APPLIED','DOCUMENT_PASSED','CODING_TEST','INTERVIEW')),
@@ -41,7 +41,7 @@ CREATE TABLE applications (
 
 CREATE TABLE mail_events (
   id              BIGSERIAL PRIMARY KEY,
-  user_id         BIGINT NOT NULL REFERENCES users(id),
+  user_id         BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   message_id      TEXT NOT NULL,                 -- 메일 헤더 Message-ID, 중복 수신 방지
   from_address    TEXT NOT NULL,
   subject         TEXT NOT NULL,
@@ -59,7 +59,7 @@ CREATE TABLE mail_events (
 
 CREATE TABLE stage_changes (                     -- 단계 이력
   id              BIGSERIAL PRIMARY KEY,
-  application_id  BIGINT NOT NULL REFERENCES applications(id),
+  application_id  BIGINT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
   stage           TEXT NOT NULL CHECK (stage IN ('INTERESTED','APPLIED','DOCUMENT_PASSED','CODING_TEST','INTERVIEW')),  -- 바뀐 뒤 값. 직전 값은 이전 행
   stage_round     SMALLINT NOT NULL,
   outcome         TEXT NOT NULL CHECK (outcome IN ('IN_PROGRESS','PASSED','FAILED','WITHDRAWN')),
@@ -70,15 +70,28 @@ CREATE TABLE stage_changes (                     -- 단계 이력
 );
 
 CREATE TABLE mail_sync_state (                   -- IMAP 이어 읽기 위치
-  user_id         BIGINT PRIMARY KEY REFERENCES users(id),
+  user_id         BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   uid_validity    BIGINT NOT NULL,
   last_uid        BIGINT NOT NULL
+);
+
+CREATE TABLE llm_calls (                         -- LLM 호출 기록 (BR-LLM-01)
+  id              BIGSERIAL PRIMARY KEY,
+  user_id         BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  purpose         TEXT NOT NULL CHECK (purpose IN ('MAIL_CLASSIFY','POSTING_PARSE','AGENT')),
+  model           TEXT NOT NULL,
+  input_tokens    INT,
+  output_tokens   INT,
+  duration_ms     INT NOT NULL,
+  succeeded       BOOLEAN NOT NULL,
+  mail_event_id   BIGINT REFERENCES mail_events(id) ON DELETE CASCADE,  -- 메일 분류일 때
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- 2차: 자기소개서
 CREATE TABLE cover_letter_questions (            -- 자소서 문항
   id              BIGSERIAL PRIMARY KEY,
-  application_id  BIGINT NOT NULL REFERENCES applications(id),
+  application_id  BIGINT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
   position        SMALLINT NOT NULL,
   question        TEXT NOT NULL,
   char_limit      INT
@@ -86,10 +99,10 @@ CREATE TABLE cover_letter_questions (            -- 자소서 문항
 
 CREATE TABLE answer_versions (                   -- 답변 버전
   id              BIGSERIAL PRIMARY KEY,
-  question_id     BIGINT NOT NULL REFERENCES cover_letter_questions(id),
+  question_id     BIGINT NOT NULL REFERENCES cover_letter_questions(id) ON DELETE CASCADE,
   version         INT NOT NULL,
   content         TEXT NOT NULL,
-  copied_from_id  BIGINT REFERENCES answer_versions(id),   -- 가져온 출처
+  copied_from_id  BIGINT REFERENCES answer_versions(id) ON DELETE SET NULL,   -- 가져온 출처
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (question_id, version)
 );
