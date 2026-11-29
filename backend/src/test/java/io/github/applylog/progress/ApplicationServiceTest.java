@@ -477,7 +477,7 @@ class ApplicationServiceTest {
 
 		@Test // docs/규칙.md:57
 		void 직전_이력이_없으면_되돌리지_않고_메일만_표시하고_삭제를_안내() {
-			long[] ids = TestDb.applicationWithMailFirstChange(user); // 메일로 새로 만든 지원 (BR-MAIL-05는 6단계라 행을 직접 넣는다)
+			long[] ids = TestDb.applicationWithMailFirstChange(user); // 메일로 새로 만든 지원 (메일로 지원을 만드는 동작은 6단계라 행을 직접 넣는다)
 
 			RevertResult result = service.revert(user, ids[1], null);
 
