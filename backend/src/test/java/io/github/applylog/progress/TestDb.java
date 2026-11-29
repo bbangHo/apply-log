@@ -55,6 +55,28 @@ final class TestDb {
 			.single();
 	}
 
+	static long newMailEvent(long userId, long applicationId) {
+		long id = newMailEvent(userId);
+		jdbc().sql("UPDATE mail_events SET application_id = ? WHERE id = ?").params(applicationId, id).update();
+		return id;
+	}
+
+	/** 메일로 새로 만든 지원: 첫 단계 이력이 메일 출처(지원완료). 돌려주는 값: {지원 id, 이력 id, 메일 id} */
+	static long[] applicationWithMailFirstChange(long userId) {
+		long company = jdbc().sql("INSERT INTO companies (user_id, name) VALUES (?, ?) RETURNING id")
+			.params(userId, UUID.randomUUID().toString()).query(Long.class).single();
+		long app = jdbc().sql("""
+				INSERT INTO applications (user_id, company_id, stage, stage_round, outcome)
+				VALUES (?, ?, 'APPLIED', 1, 'IN_PROGRESS') RETURNING id""")
+			.params(userId, company).query(Long.class).single();
+		long mail = newMailEvent(userId, app);
+		long change = jdbc().sql("""
+				INSERT INTO stage_changes (application_id, stage, stage_round, outcome, source, mail_event_id)
+				VALUES (?, 'APPLIED', 1, 'IN_PROGRESS', 'MAIL', ?) RETURNING id""")
+			.params(app, mail).query(Long.class).single();
+		return new long[] { app, change, mail };
+	}
+
 	static boolean misclassified(long mailEventId) {
 		return jdbc().sql("SELECT misclassified FROM mail_events WHERE id = ?").param(mailEventId).query(Boolean.class).single();
 	}

@@ -50,7 +50,7 @@ CREATE TABLE mail_events (
   category        TEXT CHECK (category IN ('RECEIVED','DOCUMENT_PASSED','CODING_TEST','INTERVIEW','FINAL_PASSED','REJECTED','IRRELEVANT')),
   confidence      NUMERIC(3,2),                  -- 확신도 0~1
   classified_by   TEXT CHECK (classified_by IN ('RULE','LLM','USER')),
-  application_id  BIGINT REFERENCES applications(id),   -- 매칭 결과
+  application_id  BIGINT REFERENCES applications(id) ON DELETE SET NULL,   -- 매칭 결과
   status          TEXT NOT NULL CHECK (status IN ('PENDING','APPLIED','IN_REVIEW','IGNORED','RESOLVED')),
   misclassified   BOOLEAN NOT NULL DEFAULT false,  -- 되돌리기·사용자 수정 시 true, 정확도 측정용
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),

@@ -29,7 +29,7 @@ class BackendApplicationTests {
 	@Autowired
 	CurrentUser currentUser;
 
-	// BR-USR-01 (docs/규칙.md:16): 지금 현재 사용자는 시드 사용자다 (ADR 0002)
+	// BR-USR-01 (docs/규칙.md:20): 지금 현재 사용자는 시드 사용자다 (ADR 0002)
 	@Test
 	void BR_USR_01_현재_사용자는_시드_사용자() {
 		assertThat(currentUser.id()).isEqualTo(jdbc.queryForObject("SELECT id FROM users WHERE email = 'me@localhost'", Long.class));

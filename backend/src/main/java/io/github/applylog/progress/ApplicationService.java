@@ -76,11 +76,7 @@ public class ApplicationService {
 
 	public Application updateInfo(long userId, long applicationId, ApplicationInfo info) {
 		find(userId, applicationId);
-		Long postingId = db.sql("SELECT posting_id FROM applications WHERE id = ?")
-			.param(applicationId)
-			.query((rs, i) -> rs.getObject("posting_id", Long.class))
-			.list()
-			.get(0); // single()은 null 값을 받지 않는다
+		Long postingId = postingId(applicationId);
 		ApplicationInfo valid = validate(info);
 		long companyId = companyId(userId, valid.companyName());
 		Long newPostingId = postingId;
@@ -107,19 +103,26 @@ public class ApplicationService {
 		return find(userId, applicationId);
 	}
 
+	/** BR-APP-03: 단계 이력·자소서는 연쇄 삭제, 메일 기록은 연결만 끊김(ON DELETE SET NULL), 공고는 여기서 지운다. */
 	public void delete(long userId, long applicationId) {
-		// 단계 이력·자소서는 FK 연쇄 삭제로 함께 지워진다 (BR-APP-03)
-		if (db.sql("DELETE FROM applications WHERE id = ? AND user_id = ?").params(applicationId, userId).update() == 0) {
-			throw notFound(applicationId);
+		find(userId, applicationId);
+		Long postingId = postingId(applicationId);
+		db.sql("DELETE FROM applications WHERE id = ?").param(applicationId).update();
+		if (postingId != null) {
+			db.sql("DELETE FROM postings WHERE id = ?").param(postingId).update();
 		}
 	}
 
-	public Application changeProgress(long userId, long applicationId, Progress requested) {
+	public Application changeProgress(long userId, long applicationId, ProgressChange requested) {
 		Application current = find(userId, applicationId);
-		Progress next = requested;
-		if (current.outcome().closed() && requested.stage() != current.stage()) {
-			next = new Progress(requested.stage(), requested.round(), Outcome.IN_PROGRESS); // BR-PRG-11
+		Outcome outcome = requested.outcome();
+		if (outcome == null) {
+			// BR-PRG-11: 종료된 지원을 다른 단계로 옮기면 진행중.
+			// shortcut: 그 밖에 결과를 안 보내면 지금 결과를 그대로 둔다. 규칙에 없음(질문 목록), 정해지면 고친다.
+			boolean reopen = current.outcome().closed() && requested.stage() != current.stage();
+			outcome = reopen ? Outcome.IN_PROGRESS : current.outcome();
 		}
+		Progress next = new Progress(requested.stage(), requested.round(), outcome);
 		if (next.equals(current.progress())) {
 			return current; // 바뀐 게 없으면 이력도 없다 (BR-PRG-08)
 		}
@@ -154,7 +157,7 @@ public class ApplicationService {
 	}
 
 	/** @param choice 되돌리지 않은 이력 중 가장 최근이면 무시한다. 아니면 필수 (BR-PRG-09) */
-	public Application revert(long userId, long stageChangeId, RevertChoice choice) {
+	public RevertResult revert(long userId, long stageChangeId, RevertChoice choice) {
 		long applicationId = db.sql("""
 				SELECT s.application_id FROM stage_changes s JOIN applications a ON a.id = s.application_id
 				WHERE s.id = ? AND a.user_id = ?""")
@@ -181,15 +184,32 @@ public class ApplicationService {
 			Progress before = live.stream()
 				.filter(c -> c.id() < change.id())
 				.reduce((a, b) -> b)
-				.orElseThrow(() -> new IllegalStateException("이 이력 앞에 돌아갈 이력이 없다"))
-				.progress();
+				.map(StageChange::progress)
+				.orElse(null);
+			if (before == null) {
+				// 직전 이력이 없으면 되돌리지 않고 메일만 표시, 지원 삭제를 안내한다 (BR-PRG-09)
+				markMisclassified(change.mailEventId());
+				return new RevertResult(find(userId, applicationId), true);
+			}
 			db.sql("UPDATE stage_changes SET reverted_at = now() WHERE application_id = ? AND id >= ? AND reverted_at IS NULL")
 				.params(applicationId, change.id())
 				.update();
 			setProgress(applicationId, before);
 		}
-		db.sql("UPDATE mail_events SET misclassified = true WHERE id = ?").param(change.mailEventId()).update();
-		return find(userId, applicationId);
+		markMisclassified(change.mailEventId()); // 함께 되돌린 뒤쪽 이력의 메일은 표시하지 않는다 (BR-PRG-09)
+		return new RevertResult(find(userId, applicationId), false);
+	}
+
+	private void markMisclassified(long mailEventId) {
+		db.sql("UPDATE mail_events SET misclassified = true WHERE id = ?").param(mailEventId).update();
+	}
+
+	private Long postingId(long applicationId) {
+		return db.sql("SELECT posting_id FROM applications WHERE id = ?")
+			.param(applicationId)
+			.query((rs, i) -> rs.getObject("posting_id", Long.class))
+			.list()
+			.get(0); // single()은 null 값을 받지 않는다
 	}
 
 	private List<StageChange> changes(long applicationId, boolean liveOnly) {

@@ -24,7 +24,7 @@ class ApplicationPropertiesTest {
 	sealed interface Op {
 	}
 
-	record Change(Progress to) implements Op {
+	record Change(ProgressChange to) implements Op {
 	}
 
 	record Mail(MailCategory category, Integer round) implements Op {
@@ -41,7 +41,8 @@ class ApplicationPropertiesTest {
 
 	@Provide
 	Arbitrary<Op> op() {
-		Arbitrary<Op> change = progress().map(Change::new);
+		Arbitrary<Op> change = Combinators.combine(Arbitraries.of(Stage.class), Arbitraries.integers().between(1, 4),
+				Arbitraries.of(Outcome.class).injectNull(0.3)).as((st, r, o) -> (Op) new Change(new ProgressChange(st, r, o)));
 		Arbitrary<Op> mail = Combinators.combine(Arbitraries.of(MailCategory.class),
 				Arbitraries.integers().between(1, 4).injectNull(0.5)).as(Mail::new);
 		Arbitrary<Op> revert = Combinators.combine(Arbitraries.integers().between(0, 20),
@@ -50,7 +51,7 @@ class ApplicationPropertiesTest {
 				net.jqwik.api.Tuple.of(3, revert));
 	}
 
-	// I4 (docs/규칙.md:103): 지원의 현재 단계·차수·결과는 되돌리지 않은 마지막 단계 이력과 같다.
+	// I4 (docs/규칙.md:113): 지원의 현재 단계·차수·결과는 되돌리지 않은 마지막 단계 이력과 같다.
 	@Property(tries = 40)
 	void I4_현재_값은_되돌리지_않은_마지막_이력과_같다(@ForAll Stage start, @ForAll @Size(max = 15) List<@net.jqwik.api.From("op") Op> ops) {
 		Assume.that(TestDb.dockerAvailable());
@@ -84,7 +85,7 @@ class ApplicationPropertiesTest {
 		assertThat(current).isEqualTo(live.get(live.size() - 1).progress());
 	}
 
-	// I5 (docs/규칙.md:104): 한 사용자로 조회한 결과에는 다른 사용자의 데이터가 없다. BR-USR-01 (docs/규칙.md:16)
+	// I5 (docs/규칙.md:114): 한 사용자로 조회한 결과에는 다른 사용자의 데이터가 없다. BR-USR-01 (docs/규칙.md:20)
 	@Property(tries = 30)
 	void I5_다른_사용자의_데이터는_보이지_않는다(@ForAll @Size(min = 1, max = 8) List<@net.jqwik.api.From("owner") Integer> owners,
 			@ForAll("progress") Progress change) {
@@ -95,7 +96,7 @@ class ApplicationPropertiesTest {
 		for (int owner : owners) {
 			// 두 사용자가 같은 회사 이름을 써도 섞이지 않아야 한다
 			long id = service.register(users[owner], new NewApplication("같은 회사", null, null, null, null)).id();
-			service.changeProgress(users[owner], id, change);
+			service.changeProgress(users[owner], id, new ProgressChange(change.stage(), change.round(), change.outcome()));
 			created.get(owner).add(id);
 		}
 

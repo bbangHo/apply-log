@@ -42,7 +42,7 @@ class ApplicationServiceTest {
 	}
 
 	Application change(Application app, Stage stage, int round, Outcome outcome) {
-		return service.changeProgress(user, app.id(), new Progress(stage, round, outcome));
+		return service.changeProgress(user, app.id(), new ProgressChange(stage, round, outcome));
 	}
 
 	List<StageChange> history(Application app) {
@@ -99,6 +99,28 @@ class ApplicationServiceTest {
 			assertThat(service.list(user)).containsExactly(app);
 		}
 
+		@Test // BR-APP-05 docs/규칙.md:14
+		void 마감일은_한국_시간_그날_0시로_저장() {
+			Application app = service.register(user,
+					new NewApplication("네이버", "백엔드", null, LocalDate.of(2026, 12, 10), null));
+
+			// API는 날짜만 돌려주므로 저장된 시각을 직접 본다
+			java.time.OffsetDateTime saved = TestDb.jdbc()
+				.sql("SELECT p.deadline_at FROM postings p JOIN applications a ON a.posting_id = p.id WHERE a.id = ?")
+				.param(app.id()).query((rs, i) -> rs.getObject(1, java.time.OffsetDateTime.class)).single();
+			assertThat(saved.toInstant()).isEqualTo(java.time.Instant.parse("2026-12-09T15:00:00Z"));
+			assertThat(app.deadline()).isEqualTo(LocalDate.of(2026, 12, 10));
+		}
+
+		@Test // BR-APP-06 docs/규칙.md:15
+		void 공고_제목_없이_URL이나_마감일만_오면_거절() {
+			assertThatThrownBy(() -> service.register(user, new NewApplication("네이버", null, "https://example.com", null, null)))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> service.register(user, new NewApplication("네이버", " ", null, LocalDate.of(2026, 12, 1), null)))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThat(service.list(user)).isEmpty();
+		}
+
 		@Test
 		void 회사_이름이_비면_거부() {
 			assertThatThrownBy(() -> register(" ")).isInstanceOf(IllegalArgumentException.class);
@@ -148,7 +170,7 @@ class ApplicationServiceTest {
 			assertThat(current(b).companyName()).isEqualTo("카카오");
 		}
 
-		// 추천값(미확정): 공고 제목을 비우면 공고를 뗀다. 근거는 규칙.md가 아니라 내가 쓴 계약 docs/api/openapi.yaml:57
+		// BR-APP-07 docs/규칙.md:16
 		@Test
 		void 공고_제목을_비우면_공고를_뗀다() {
 			Application app = service.register(user,
@@ -163,6 +185,15 @@ class ApplicationServiceTest {
 				.query(Integer.class).single()).isZero();
 		}
 
+		@Test // BR-APP-06 docs/규칙.md:15
+		void 수정도_공고_제목_없이_URL이나_마감일만_오면_거절() {
+			Application app = service.register(user, new NewApplication("카카오", "백엔드", null, null, null));
+
+			assertThatThrownBy(() -> service.updateInfo(user, app.id(), new ApplicationInfo("카카오", null, "https://example.com", null)))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThat(current(app).postingTitle()).isEqualTo("백엔드");
+		}
+
 		@Test
 		void 회사_이름이_비면_거부() {
 			Application app = register("카카오");
@@ -170,6 +201,21 @@ class ApplicationServiceTest {
 				.isInstanceOf(IllegalArgumentException.class);
 		}
 
+	}
+
+	@Test
+	void BR_APP_03_삭제하면_공고도_지우고_메일_기록은_연결만_끊는다() { // BR-APP-03 docs/규칙.md:12
+		Application app = service.register(user, new NewApplication("카카오", "백엔드", null, null, APPLIED));
+		long linked = TestDb.newMailEvent(user, app.id());
+		mail(app, MailCategory.DOCUMENT_PASSED, null);
+
+		service.delete(user, app.id());
+
+		assertThat(service.list(user)).isEmpty();
+		assertThat(TestDb.jdbc().sql("SELECT count(*) FROM postings WHERE user_id = ?").param(user)
+			.query(Integer.class).single()).isZero();
+		assertThat(TestDb.jdbc().sql("SELECT count(*) FROM mail_events WHERE id = ? AND application_id IS NULL")
+			.param(linked).query(Integer.class).single()).isEqualTo(1);
 	}
 
 	@Test
@@ -189,9 +235,9 @@ class ApplicationServiceTest {
 	}
 
 	@Nested
-	class BR_PRG_08_단계_이력 { // BR-PRG-08 docs/규칙.md:43, I4 docs/규칙.md:103
+	class BR_PRG_08_단계_이력 { // BR-PRG-08 docs/규칙.md:50, I4 docs/규칙.md:113
 
-		@Test
+		@Test // BR-APP-04 docs/규칙.md:13
 		void 등록하면_수동_이력이_하나_생긴다() {
 			Application app = registerAt(APPLIED);
 
@@ -241,7 +287,7 @@ class ApplicationServiceTest {
 		}
 
 		@Test
-		void 메일이_무시되면_지원도_이력도_그대로() { // BR-PRG-06 docs/규칙.md:41
+		void 메일이_무시되면_지원도_이력도_그대로() { // BR-PRG-06 docs/규칙.md:48
 			Application app = registerAt(APPLIED);
 			long mailId = TestDb.newMailEvent(user);
 
@@ -252,7 +298,7 @@ class ApplicationServiceTest {
 		}
 
 		@Test
-		void 메일이_확인함으로_가면_지원도_이력도_그대로() { // BR-PRG-05 docs/규칙.md:40
+		void 메일이_확인함으로_가면_지원도_이력도_그대로() { // BR-PRG-05 docs/규칙.md:47
 			Application app = registerAt(CODING_TEST);
 			long mailId = TestDb.newMailEvent(user);
 
@@ -265,7 +311,7 @@ class ApplicationServiceTest {
 	}
 
 	@Nested
-	class BR_PRG_10_직접_변경 { // BR-PRG-10 docs/규칙.md:49
+	class BR_PRG_10_직접_변경 { // BR-PRG-10 docs/규칙.md:59
 
 		@Test
 		void 앞_단계로도_바꿀_수_있다() {
@@ -298,14 +344,14 @@ class ApplicationServiceTest {
 	}
 
 	@Nested
-	class BR_PRG_11_종료된_지원을_다른_단계로 { // BR-PRG-11 docs/규칙.md:50
+	class BR_PRG_11_종료된_지원을_다른_단계로 { // BR-PRG-11 docs/규칙.md:60
 
 		@Test
-		void 결과는_진행중이_되고_이력에_남는다() {
+		void 요청에_결과가_없으면_진행중이_되고_이력에_남는다() {
 			Application app = registerAt(INTERVIEW);
 			change(app, INTERVIEW, 1, FAILED);
 
-			Application moved = change(app, CODING_TEST, 1, FAILED);
+			Application moved = change(app, CODING_TEST, 1, null);
 
 			assertThat(moved.progress()).isEqualTo(new Progress(CODING_TEST, 1, IN_PROGRESS));
 			assertThat(last(app).progress()).isEqualTo(new Progress(CODING_TEST, 1, IN_PROGRESS));
@@ -313,7 +359,17 @@ class ApplicationServiceTest {
 		}
 
 		@Test
-		void 같은_단계_안에서_바꾸면_결과는_요청대로() { // "다른 단계로 옮기면"이 아닌 경우: BR-PRG-10 docs/규칙.md:49
+		void 요청에_결과가_있으면_그_값() {
+			Application app = registerAt(INTERVIEW);
+			change(app, INTERVIEW, 1, FAILED);
+
+			assertThat(change(app, CODING_TEST, 1, WITHDRAWN).outcome()).isEqualTo(WITHDRAWN);
+			assertThat(last(app).progress()).isEqualTo(new Progress(CODING_TEST, 1, WITHDRAWN));
+			assertThat(change(app, APPLIED, 1, IN_PROGRESS).outcome()).isEqualTo(IN_PROGRESS);
+		}
+
+		@Test
+		void 같은_단계_안에서_바꾸면_결과는_요청대로() { // "다른 단계로 옮기면"이 아닌 경우: BR-PRG-10 docs/규칙.md:59
 			Application app = registerAt(INTERVIEW);
 			change(app, INTERVIEW, 1, WITHDRAWN);
 
@@ -323,14 +379,14 @@ class ApplicationServiceTest {
 	}
 
 	@Nested
-	class BR_PRG_09_되돌리기 { // BR-PRG-09 docs/규칙.md:44-48
+	class BR_PRG_09_되돌리기 { // BR-PRG-09 docs/규칙.md:51-58
 
 		@Test
 		void 가장_최근_메일_이력은_묻지_않고_이_시점으로() {
 			Application app = registerAt(APPLIED);
 			long mailId = mail(app, MailCategory.DOCUMENT_PASSED, null);
 
-			Application reverted = service.revert(user, last(app).id(), null);
+			Application reverted = service.revert(user, last(app).id(), null).application();
 
 			assertThat(reverted.progress()).isEqualTo(new Progress(APPLIED, 1, IN_PROGRESS));
 			assertThat(current(app).progress()).isEqualTo(reverted.progress());
@@ -339,11 +395,11 @@ class ApplicationServiceTest {
 		}
 
 		@Test
-		void 가장_최근이면_이_메일만을_골라도_이_시점으로() { // docs/규칙.md:48
+		void 가장_최근이면_이_메일만을_골라도_이_시점으로() { // docs/규칙.md:55
 			Application app = registerAt(APPLIED);
 			mail(app, MailCategory.REJECTED, null);
 
-			Application reverted = service.revert(user, last(app).id(), RevertChoice.MARK_MAIL_ONLY);
+			Application reverted = service.revert(user, last(app).id(), RevertChoice.MARK_MAIL_ONLY).application();
 
 			assertThat(reverted.progress()).isEqualTo(new Progress(APPLIED, 1, IN_PROGRESS));
 			assertThat(last(app).revertedAt()).isNotNull();
@@ -369,7 +425,7 @@ class ApplicationServiceTest {
 			mail(app, MailCategory.CODING_TEST, null);
 			change(app, INTERVIEW, 1, IN_PROGRESS);
 
-			Application reverted = service.revert(user, changeId, RevertChoice.ROLLBACK_TO_HERE);
+			Application reverted = service.revert(user, changeId, RevertChoice.ROLLBACK_TO_HERE).application();
 
 			assertThat(reverted.progress()).isEqualTo(new Progress(APPLIED, 1, IN_PROGRESS));
 			List<StageChange> h = history(app);
@@ -386,7 +442,7 @@ class ApplicationServiceTest {
 			mail(app, MailCategory.CODING_TEST, null);
 			List<StageChange> before = history(app);
 
-			Application result = service.revert(user, changeId, RevertChoice.MARK_MAIL_ONLY);
+			Application result = service.revert(user, changeId, RevertChoice.MARK_MAIL_ONLY).application();
 
 			assertThat(result.progress()).isEqualTo(new Progress(CODING_TEST, 1, IN_PROGRESS));
 			assertThat(history(app)).isEqualTo(before);
@@ -394,16 +450,77 @@ class ApplicationServiceTest {
 		}
 
 		@Test
-		void 가장_최근은_되돌리지_않은_이력_중에서_센다() { // docs/규칙.md:44 "되돌리지 않은 이력 중 가장 최근"
+		void 가장_최근은_되돌리지_않은_이력_중에서_센다() { // docs/규칙.md:51 "되돌리지 않은 이력 중 가장 최근"
 			Application app = registerAt(APPLIED);
 			mail(app, MailCategory.DOCUMENT_PASSED, null);
 			long changeId = last(app).id();
 			mail(app, MailCategory.CODING_TEST, null);
-			service.revert(user, last(app).id(), null);
+			service.revert(user, last(app).id(), null).application();
 
-			Application reverted = service.revert(user, changeId, null);
+			Application reverted = service.revert(user, changeId, null).application();
 
 			assertThat(reverted.progress()).isEqualTo(new Progress(APPLIED, 1, IN_PROGRESS));
+		}
+
+		@Test // docs/규칙.md:56
+		void 이_시점으로_함께_되돌린_뒤쪽_메일은_틀린_분류로_표시하지_않는다() {
+			Application app = registerAt(APPLIED);
+			long target = mail(app, MailCategory.DOCUMENT_PASSED, null);
+			long changeId = last(app).id();
+			long later = mail(app, MailCategory.CODING_TEST, null);
+
+			service.revert(user, changeId, RevertChoice.ROLLBACK_TO_HERE);
+
+			assertThat(TestDb.misclassified(target)).isTrue();
+			assertThat(TestDb.misclassified(later)).isFalse();
+		}
+
+		@Test // docs/규칙.md:57
+		void 직전_이력이_없으면_되돌리지_않고_메일만_표시하고_삭제를_안내() {
+			long[] ids = TestDb.applicationWithMailFirstChange(user); // 메일로 새로 만든 지원 (BR-MAIL-05는 6단계라 행을 직접 넣는다)
+
+			RevertResult result = service.revert(user, ids[1], null);
+
+			assertThat(result.deleteSuggested()).isTrue();
+			assertThat(result.application().progress()).isEqualTo(new Progress(APPLIED, 1, IN_PROGRESS));
+			assertThat(service.stageChanges(user, ids[0])).singleElement()
+				.satisfies(c -> assertThat(c.revertedAt()).isNull());
+			assertThat(TestDb.misclassified(ids[2])).isTrue();
+		}
+
+		@Test // docs/규칙.md:57
+		void 직전_이력이_없으면_이_시점으로를_골라도_되돌리지_않는다() {
+			long[] ids = TestDb.applicationWithMailFirstChange(user);
+			Application app = service.list(user).get(0);
+			change(app, CODING_TEST, 1, IN_PROGRESS);
+
+			RevertResult result = service.revert(user, ids[1], RevertChoice.ROLLBACK_TO_HERE);
+
+			assertThat(result.deleteSuggested()).isTrue();
+			assertThat(result.application().stage()).isEqualTo(CODING_TEST);
+			assertThat(service.stageChanges(user, ids[0])).allSatisfy(c -> assertThat(c.revertedAt()).isNull());
+			assertThat(TestDb.misclassified(ids[2])).isTrue();
+		}
+
+		@Test
+		void 되돌린_뒤에는_삭제_안내가_없다() {
+			Application app = registerAt(APPLIED);
+			mail(app, MailCategory.DOCUMENT_PASSED, null);
+
+			assertThat(service.revert(user, last(app).id(), null).deleteSuggested()).isFalse();
+		}
+
+		@Test // docs/규칙.md:58
+		void 이미_되돌린_이력은_다시_되돌릴_수_없다() {
+			Application app = registerAt(APPLIED);
+			mail(app, MailCategory.DOCUMENT_PASSED, null);
+			long changeId = last(app).id();
+			service.revert(user, changeId, null);
+			change(app, INTERVIEW, 1, IN_PROGRESS);
+
+			assertThatThrownBy(() -> service.revert(user, changeId, RevertChoice.ROLLBACK_TO_HERE))
+				.isInstanceOf(IllegalStateException.class);
+			assertThat(current(app).stage()).isEqualTo(INTERVIEW);
 		}
 
 		@Test
@@ -418,7 +535,7 @@ class ApplicationServiceTest {
 	}
 
 	@Nested
-	class BR_USR_01_다른_사용자의_지원 { // BR-USR-01 docs/규칙.md:16
+	class BR_USR_01_다른_사용자의_지원 { // BR-USR-01 docs/규칙.md:20
 
 		long stranger;
 
@@ -439,7 +556,7 @@ class ApplicationServiceTest {
 		@Test
 		void 바꾸거나_지우거나_볼_수_없다() {
 			long mailId = TestDb.newMailEvent(user);
-			assertThatThrownBy(() -> service.changeProgress(user, theirs.id(), new Progress(INTERVIEW, 1, IN_PROGRESS)))
+			assertThatThrownBy(() -> service.changeProgress(user, theirs.id(), new ProgressChange(INTERVIEW, 1, IN_PROGRESS)))
 				.isInstanceOf(NoSuchElementException.class);
 			assertThatThrownBy(() -> service.updateInfo(user, theirs.id(), new ApplicationInfo("x", null, null, null)))
 				.isInstanceOf(NoSuchElementException.class);
@@ -477,7 +594,7 @@ class ApplicationServiceTest {
 
 	@Test
 	void 없는_지원은_NoSuchElement() {
-		assertThatThrownBy(() -> service.changeProgress(user, -1, new Progress(APPLIED, 1, IN_PROGRESS)))
+		assertThatThrownBy(() -> service.changeProgress(user, -1, new ProgressChange(APPLIED, 1, IN_PROGRESS)))
 			.isInstanceOf(NoSuchElementException.class);
 		assertThatThrownBy(() -> service.revert(user, -1, null)).isInstanceOf(NoSuchElementException.class);
 	}

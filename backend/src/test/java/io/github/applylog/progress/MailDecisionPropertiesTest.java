@@ -23,7 +23,7 @@ class MailDecisionPropertiesTest {
 		return Arbitraries.integers().between(1, 10).injectNull(0.3);
 	}
 
-	// I1 (docs/규칙.md:100): 메일 반영으로 단계가 앞 순서로 돌아가지 않는다. 면접 안에서는 차수도 순서다 (BR-PRG-01 docs/규칙.md:25).
+	// I1 (docs/규칙.md:110): 메일 반영으로 단계가 앞 순서로 돌아가지 않는다. 면접 안에서는 차수도 순서다 (BR-PRG-01 docs/규칙.md:29).
 	@Property
 	void I1_메일_반영은_뒤로_가지_않는다(@ForAll("anyProgress") Progress current, @ForAll MailCategory category,
 			@ForAll("mailRound") Integer mailRound) {
@@ -35,7 +35,7 @@ class MailDecisionPropertiesTest {
 		}
 	}
 
-	// I2 (docs/규칙.md:101): 종료된 지원은 메일 반영으로 바뀌지 않는다.
+	// I2 (docs/규칙.md:111): 종료된 지원은 메일 반영으로 바뀌지 않는다.
 	@Property
 	void I2_종료된_지원은_메일로_바뀌지_않는다(@ForAll("anyProgress") Progress current, @ForAll MailCategory category,
 			@ForAll("mailRound") Integer mailRound) {

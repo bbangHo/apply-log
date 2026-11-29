@@ -52,7 +52,7 @@ export interface paths {
         /** 지원의 회사·공고 정보 수정. 공고 제목을 비우면 공고를 뗀다. */
         put: operations["updateApplicationInfo"];
         post?: never;
-        /** 지원 삭제 (BR-APP-03). 단계 이력도 함께 지운다. 확인은 화면에서 받는다. */
+        /** 지원 삭제 (BR-APP-03). 단계 이력·공고·자소서를 함께 지우고, 연결된 메일 기록은 연결만 끊는다. 확인은 화면에서 받는다. */
         delete: operations["deleteApplication"];
         options?: never;
         head?: never;
@@ -72,7 +72,7 @@ export interface paths {
         get?: never;
         /**
          * 직접 변경 (BR-PRG-10). 값이 바뀌면 단계 이력(수동)을 남긴다.
-         *     종료된 지원을 다른 단계로 옮기면 결과는 진행중이 된다 (BR-PRG-11).
+         *     종료된 지원을 다른 단계로 옮길 때 outcome이 없으면 진행중, 있으면 그 값 (BR-PRG-11).
          */
         put: operations["changeProgress"];
         post?: never;
@@ -118,6 +118,7 @@ export interface paths {
          * 되돌리기 (BR-PRG-09). 변경 출처가 메일인 이력만 된다.
          *     되돌리지 않은 이력 중 가장 최근이면 choice와 상관없이 "이 시점으로 되돌리기"로 처리한다.
          *     가장 최근이 아니면 choice가 꼭 있어야 한다.
+         *     직전 이력이 없는 이력이면 되돌리지 않고 근거 메일만 틀린 분류로 표시하며, deleteSuggested가 true다.
          */
         post: operations["revertStageChange"];
         delete?: never;
@@ -149,12 +150,17 @@ export interface components {
          * @enum {string}
          */
         ChangeSource: "MANUAL" | "MAIL" | "POSTING_PASTE";
-        /** @description 단계·차수·결과 */
-        Progress: {
+        /** @description 직접 변경 요청. outcome이 없을 수 있다 (BR-PRG-11). */
+        ProgressChange: {
             stage: components["schemas"]["Stage"];
             /** @description 차수 */
             round: number;
-            outcome: components["schemas"]["Outcome"];
+            outcome?: components["schemas"]["Outcome"] | null;
+        };
+        RevertResult: {
+            application: components["schemas"]["Application"];
+            /** @description 직전 이력이 없어 되돌리지 못했다. 사용자에게 지원 삭제를 안내한다 (BR-PRG-09). */
+            deleteSuggested: boolean;
         };
         /** @description 회사·공고 정보 */
         ApplicationInfo: {
@@ -382,7 +388,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Progress"];
+                "application/json": components["schemas"]["ProgressChange"];
             };
         };
         responses: {
@@ -457,13 +463,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 되돌린 뒤의 지원 */
+            /** @description 되돌리기 결과 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Application"];
+                    "application/json": components["schemas"]["RevertResult"];
                 };
             };
             /** @description 가장 최근 이력이 아닌데 choice가 없음 */

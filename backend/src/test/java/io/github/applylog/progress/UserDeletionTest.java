@@ -8,7 +8,7 @@ import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-// BR-USR-02 (docs/규칙.md:17): 사용자를 지우면 그 사용자의 모든 데이터가 함께 지워진다.
+// BR-USR-02 (docs/규칙.md:21): 사용자를 지우면 그 사용자의 모든 데이터가 함께 지워진다.
 // 삭제 규칙: docs/스키마-초안.md "삭제 규칙"
 class UserDeletionTest {
 

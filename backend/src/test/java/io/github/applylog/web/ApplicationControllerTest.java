@@ -24,7 +24,8 @@ import io.github.applylog.progress.ApplicationService;
 import io.github.applylog.progress.ChangeSource;
 import io.github.applylog.progress.NewApplication;
 import io.github.applylog.progress.Outcome;
-import io.github.applylog.progress.Progress;
+import io.github.applylog.progress.ProgressChange;
+import io.github.applylog.progress.RevertResult;
 import io.github.applylog.progress.RevertChoice;
 import io.github.applylog.progress.Stage;
 import io.github.applylog.progress.StageChange;
@@ -102,13 +103,22 @@ class ApplicationControllerTest {
 	}
 
 	@Test
-	void 직접_변경() throws Exception { // BR-PRG-10 docs/규칙.md:49
-		given(service.changeProgress(ME, 7, new Progress(Stage.INTERVIEW, 2, Outcome.IN_PROGRESS))).willReturn(APP);
+	void 직접_변경() throws Exception { // BR-PRG-10 docs/규칙.md:59
+		given(service.changeProgress(ME, 7, new ProgressChange(Stage.INTERVIEW, 2, Outcome.IN_PROGRESS))).willReturn(APP);
 
 		mvc.perform(put("/api/applications/7/progress").contentType(MediaType.APPLICATION_JSON)
 			.content("{\"stage\":\"INTERVIEW\",\"round\":2,\"outcome\":\"IN_PROGRESS\"}"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.round").value(2));
+	}
+
+	@Test
+	void 직접_변경_결과_없이() throws Exception { // BR-PRG-11 docs/규칙.md:60
+		given(service.changeProgress(ME, 7, new ProgressChange(Stage.CODING_TEST, 1, null))).willReturn(APP);
+
+		mvc.perform(put("/api/applications/7/progress").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"stage\":\"CODING_TEST\",\"round\":1}"))
+			.andExpect(status().isOk());
 	}
 
 	@Test
@@ -133,19 +143,23 @@ class ApplicationControllerTest {
 	}
 
 	@Test
-	void 되돌리기_본문_없이() throws Exception { // BR-PRG-09 docs/규칙.md:48
-		given(service.revert(eq(ME), eq(3L), isNull())).willReturn(APP);
+	void 되돌리기_본문_없이() throws Exception { // BR-PRG-09 docs/규칙.md:55
+		given(service.revert(eq(ME), eq(3L), isNull())).willReturn(new RevertResult(APP, false));
 
-		mvc.perform(post("/api/stage-changes/3/revert")).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(7));
+		mvc.perform(post("/api/stage-changes/3/revert"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.application.id").value(7))
+			.andExpect(jsonPath("$.deleteSuggested").value(false));
 	}
 
 	@Test
-	void 되돌리기_선택지() throws Exception { // BR-PRG-09 docs/규칙.md:44-46
-		given(service.revert(ME, 3, RevertChoice.MARK_MAIL_ONLY)).willReturn(APP);
+	void 되돌리기_선택지() throws Exception { // BR-PRG-09 docs/규칙.md:51-53
+		given(service.revert(ME, 3, RevertChoice.MARK_MAIL_ONLY)).willReturn(new RevertResult(APP, true));
 
 		mvc.perform(post("/api/stage-changes/3/revert").contentType(MediaType.APPLICATION_JSON)
 			.content("{\"choice\":\"MARK_MAIL_ONLY\"}"))
-			.andExpect(status().isOk());
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.deleteSuggested").value(true));
 	}
 
 	@Test

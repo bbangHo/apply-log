@@ -6,8 +6,9 @@ import io.github.applylog.progress.Application;
 import io.github.applylog.progress.ApplicationInfo;
 import io.github.applylog.progress.ApplicationService;
 import io.github.applylog.progress.NewApplication;
-import io.github.applylog.progress.Progress;
+import io.github.applylog.progress.ProgressChange;
 import io.github.applylog.progress.RevertChoice;
+import io.github.applylog.progress.RevertResult;
 import io.github.applylog.progress.StageChange;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -58,7 +59,7 @@ class ApplicationController {
 	}
 
 	@PutMapping("/api/applications/{id}/progress")
-	Application changeProgress(@PathVariable long id, @RequestBody Progress progress) {
+	Application changeProgress(@PathVariable long id, @RequestBody ProgressChange progress) {
 		return service.changeProgress(currentUser.id(), id, progress);
 	}
 
@@ -68,7 +69,7 @@ class ApplicationController {
 	}
 
 	@PostMapping("/api/stage-changes/{id}/revert")
-	Application revert(@PathVariable long id, @RequestBody(required = false) RevertRequest request) {
+	RevertResult revert(@PathVariable long id, @RequestBody(required = false) RevertRequest request) {
 		return service.revert(currentUser.id(), id, request == null ? null : request.choice());
 	}
 
