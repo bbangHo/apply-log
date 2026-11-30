@@ -91,7 +91,7 @@ const connected = await step('① /models 연결', 5_000, async (signal) => {
 })
 
 if (connected) {
-  // ② 분류 (첫 호출은 모델을 메모리에 올리느라 오래 걸릴 수 있다)
+  // ② 분류 (첫 호출은 모델을 메모리에 올리느라 오래 걸리기도 한다)
   await step('② 메일 분류(JSON)', 300_000, async (signal) => {
     const { msg, usage, thinkNote } = await chat(signal, {
       response_format: { type: 'json_object' },
@@ -142,9 +142,9 @@ console.table(rows)
 if (rows.some((r) => r.결과 === '실패')) {
   if (!connected && /연결 실패|시간 초과/.test(rows[0].비고)) {
     console.error(`LLM 서버에 연결하지 못했다(${baseUrl}). 확인할 것:
-  1. 데스크톱이 켜져 있고 Ollama가 실행 중인가 (데스크톱에서 http://127.0.0.1:11434 접속)
+  1. 데스크톱이 켜져 있고 Ollama가 돌고 있는가 (데스크톱 브라우저로 http://127.0.0.1:11434 를 열어 본다)
   2. 데스크톱 OLLAMA_HOST가 0.0.0.0:11434인가 (scripts/desktop/ollama-setup.ps1)
-  3. 두 PC가 같은 공유기에 있고 데스크톱 네트워크가 '개인'인가 (방화벽 규칙이 Private에만 열림)
+  3. 두 PC가 같은 공유기에 있고 데스크톱 네트워크가 '개인'인가 (방화벽은 개인 네트워크에서만 열린다)
   4. LLM_BASE_URL의 IP가 데스크톱의 현재 IP와 같은가`)
   }
   process.exit(1)

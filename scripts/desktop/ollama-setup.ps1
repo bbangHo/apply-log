@@ -1,6 +1,6 @@
 ﻿# 데스크톱(GPU 있는 Windows)에 Ollama와 후보 모델 두 개를 준비한다. 이슈 #4, ADR 0003.
 # 관리자 PowerShell에서 한 번 실행한다. 다시 실행해도 안전하다(이미 된 단계는 건너뜀).
-#   powershell -ExecutionPolicy Bypass -File scripts\desktop\ollama-setup.ps1
+#   파일을 받은 폴더에서: powershell -ExecutionPolicy Bypass -File .\ollama-setup.ps1
 # 이 파일은 UTF-8(BOM)로 저장한다. BOM이 없으면 Windows PowerShell 5.1에서 한글이 깨진다.
 
 $ErrorActionPreference = 'Stop'
@@ -11,7 +11,7 @@ $Port = 11434
 $RuleName = 'apply-log Ollama 11434 (LAN)'
 # 태그 출처: https://ollama.com/library/qwen3/tags (2026-11-30 확인)
 # qwen3:8b는 qwen3:8b-q4_K_M과 같은 파일이다.
-# qwen3:30b-a3b는 생각 전용(thinking-2507) 모델을 가리켜 생각을 끌 수 없으므로, 생각을 끌 수 있는 원래 하이브리드 Q4 태그를 쓴다.
+# qwen3:30b-a3b는 생각 전용 모델(thinking-2507)이라 생각을 끌 수 없다. 그래서 생각을 끌 수 있는 원래 하이브리드 Q4 태그를 쓴다.
 $Models = @('qwen3:8b', 'qwen3:30b-a3b-q4_K_M')
 
 function Ok($msg) { Write-Host "[성공] $msg" -ForegroundColor Green }
@@ -26,7 +26,7 @@ if (-not $isAdmin) { Fail '관리자 권한이 필요하다. PowerShell을 "관�
 # 1. Ollama 설치
 $exe = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe'
 if ((Get-Command ollama -ErrorAction SilentlyContinue) -or (Test-Path $exe)) {
-    Skip 'Ollama가 이미 설치되어 있다.'
+    Skip 'Ollama가 이미 깔려 있다.'
 } else {
     try {
         winget install --id Ollama.Ollama -e --accept-source-agreements --accept-package-agreements
@@ -64,7 +64,7 @@ try {
     }
     $public = Get-NetConnectionProfile | Where-Object NetworkCategory -eq 'Public'
     if ($public) {
-        Warn "지금 네트워크($($public.Name -join ', '))가 '공용'이라 위 규칙이 적용되지 않는다. 설정 > 네트워크 > 네트워크 프로필을 '개인'으로 바꿀 것."
+        Warn "지금 네트워크($($public.Name -join ', '))가 '공용'이라 노트북이 접속하지 못한다. 설정 > 네트워크 > 네트워크 프로필을 '개인'으로 바꿀 것."
     }
 } catch { Fail "방화벽 규칙: $_" }
 
@@ -82,7 +82,7 @@ try {
 } catch { Fail "Ollama 서버 실행: $_" }
 
 # 5. 모델 내려받기
-$env:OLLAMA_HOST = "127.0.0.1:$Port"  # CLI가 0.0.0.0으로 접속하려다 실패하지 않게, 이 창에서만 바꾼다
+$env:OLLAMA_HOST = "127.0.0.1:$Port"  # CLI가 0.0.0.0으로 접속하다 실패하지 않게 이 창에서만 바꾼다
 $installed = (ollama list) -join "`n"
 foreach ($m in $Models) {
     if ($installed -match "(?m)^$([regex]::Escape($m))\s") { Skip "모델 $m 이미 있음"; continue }
@@ -100,4 +100,4 @@ Ok "데스크톱 사설 IP: $ip"
 Write-Host ''
 Write-Host '노트북 .env에 아래 줄을 넣는다:'
 Write-Host "LLM_BASE_URL=http://${ip}:$Port/v1" -ForegroundColor Cyan
-Write-Host '공유기가 IP를 바꿀 수 있다. 바뀌면 공유기에서 이 PC에 고정 IP(DHCP 예약)를 주거나 스크립트를 다시 실행할 것.'
+Write-Host '공유기가 IP를 바꾸기도 한다. 바뀌면 공유기에서 이 PC에 고정 IP(DHCP 예약)를 주거나 스크립트를 다시 실행할 것.'
