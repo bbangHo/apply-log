@@ -17,3 +17,6 @@ dist/
 
 # jqwik 실행 기록
 .jqwik-database
+
+# 이슈로 올리기 전 스펙·티켓 초안
+.scratch/
