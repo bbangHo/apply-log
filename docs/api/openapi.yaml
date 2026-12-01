@@ -161,6 +161,49 @@ paths:
         "409":
           description: 메일 출처가 아니거나 이미 되돌린 이력
 
+  /api/postings/parse:
+    post:
+      operationId: parsePosting
+      summary: |
+        공고 붙여넣기 미리보기. LLM이 공고 원문에서 회사 이름·공고 제목·마감일을 뽑는다. 아무것도 저장하지 않는다.
+        LLM 호출이 실패하거나 회사 이름·공고 제목을 못 뽑으면 manualInput이 true다. 화면은 직접 입력으로 안내한다.
+        LLM 호출은 성공·실패 모두 기록한다 (BR-LLM-01).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostingText"
+      responses:
+        "200":
+          description: 뽑은 값 (사용자가 확인하고 고친 뒤 저장한다)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostingDraft"
+        "400":
+          description: 공고 원문이 비었음
+
+  /api/postings:
+    post:
+      operationId: savePosting
+      summary: 공고 붙여넣기 저장 (BR-PST-01). 회사·공고·지원을 만든다. 지원의 처음 단계는 관심이고, 단계 이력(공고 붙여넣기)을 하나 남긴다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewPosting"
+      responses:
+        "201":
+          description: 만든 지원
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Application"
+        "400":
+          description: 공고 원문·회사 이름·공고 제목 중 하나가 비었음
+
 components:
   parameters:
     ApplicationId:
@@ -313,3 +356,51 @@ components:
             MARK_MAIL_ONLY: 이 메일만 틀렸다고 표시.
           type: [string, "null"]
           enum: [ROLLBACK_TO_HERE, MARK_MAIL_ONLY, null]
+
+    PostingText:
+      type: object
+      required: [rawText]
+      properties:
+        rawText:
+          description: 붙여넣은 공고 원문
+          type: string
+          minLength: 1
+
+    PostingDraft:
+      description: 공고 원문에서 뽑은 값. 못 뽑은 값은 null이다.
+      type: object
+      required: [companyName, postingTitle, deadline, manualInput]
+      properties:
+        companyName:
+          type: [string, "null"]
+        postingTitle:
+          type: [string, "null"]
+        deadline:
+          description: 마감일
+          type: [string, "null"]
+          format: date
+        manualInput:
+          description: true면 LLM이 실패했거나 회사 이름·공고 제목을 못 뽑았다. 직접 입력으로 안내한다.
+          type: boolean
+
+    NewPosting:
+      description: 저장할 공고. 미리보기 값을 사용자가 확인·수정한 것이다.
+      type: object
+      required: [rawText, companyName, postingTitle]
+      properties:
+        rawText:
+          description: 붙여넣은 공고 원문
+          type: string
+          minLength: 1
+        companyName:
+          type: string
+          minLength: 1
+        postingTitle:
+          type: string
+          minLength: 1
+        postingUrl:
+          type: [string, "null"]
+        deadline:
+          description: 마감일
+          type: [string, "null"]
+          format: date
