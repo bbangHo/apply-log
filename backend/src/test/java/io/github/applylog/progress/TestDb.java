@@ -13,18 +13,18 @@ import org.testcontainers.utility.DockerImageName;
  * progress 테스트용 PostgreSQL. Spring 컨텍스트 없이 V1 마이그레이션만 올린다(jqwik·PIT에서도 쓰려고).
  * JVM마다 컨테이너 하나를 띄워 같이 쓰고, 테스트마다 새 사용자를 만들어 데이터를 나눈다.
  */
-final class TestDb {
+public final class TestDb {
 
 	private static JdbcClient db;
 
 	private TestDb() {
 	}
 
-	static boolean dockerAvailable() {
+	public static boolean dockerAvailable() {
 		return DockerClientFactory.instance().isDockerAvailable();
 	}
 
-	static synchronized JdbcClient jdbc() {
+	public static synchronized JdbcClient jdbc() {
 		if (db == null) {
 			PostgreSQLContainer pg = new PostgreSQLContainer(DockerImageName.parse("postgres:17"));
 			pg.start();
@@ -38,7 +38,7 @@ final class TestDb {
 		return db;
 	}
 
-	static long newUser() {
+	public static long newUser() {
 		return jdbc().sql("INSERT INTO users (email) VALUES (?) RETURNING id")
 			.param(UUID.randomUUID() + "@test")
 			.query(Long.class)
