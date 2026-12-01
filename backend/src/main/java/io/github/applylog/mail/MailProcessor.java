@@ -22,13 +22,16 @@ public class MailProcessor {
 
 	private final ApplicationService applications;
 
+	private final LlmMailClassifier classifier;
+
 	private final int matchBodyChars;
 
 	/** @param matchBodyChars 매칭에 쓰는 본문 앞부분 글자 수 (BR-MAIL-07) */
-	public MailProcessor(JdbcClient db, ApplicationService applications,
+	MailProcessor(JdbcClient db, ApplicationService applications, LlmMailClassifier classifier,
 			@Value("${applylog.mail.match-body-chars}") int matchBodyChars) {
 		this.db = db;
 		this.applications = applications;
+		this.classifier = classifier;
 		this.matchBodyChars = matchBodyChars;
 	}
 
@@ -50,9 +53,20 @@ public class MailProcessor {
 		}
 		long mailId = inserted.get();
 		if (category.isEmpty()) {
-			// shortcut: 규칙으로 못 정한 메일은 바로 확인함. LLM 분류(#9)가 생기면 여기서 부른다.
-			setStatus(mailId, "IN_REVIEW", null);
-			return;
+			// BR-MAIL-02: 규칙으로 못 정한 메일만 LLM으로. 실패·답이 이상하면 분류 없이 확인함
+			Optional<LlmMailClassifier.Classification> byLlm = classifier.classify(userId, mailId, mail);
+			if (byLlm.isEmpty()) {
+				setStatus(mailId, "IN_REVIEW", null);
+				return;
+			}
+			db.sql("UPDATE mail_events SET category = ?, confidence = ?, classified_by = 'LLM' WHERE id = ?")
+				.params(byLlm.get().category().name(), byLlm.get().confidence(), mailId)
+				.update();
+			if (!byLlm.get().confident()) {
+				setStatus(mailId, "IN_REVIEW", null); // BR-MAIL-03: 0.80 미만
+				return;
+			}
+			category = Optional.of(byLlm.get().category());
 		}
 		if (category.get() == MailCategory.IRRELEVANT) {
 			setStatus(mailId, "IGNORED", null); // BR-MAIL-04: 매칭보다 먼저

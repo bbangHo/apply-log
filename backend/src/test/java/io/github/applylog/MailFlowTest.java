@@ -1,6 +1,8 @@
 package io.github.applylog;
 
 import static org.hamcrest.Matchers.contains;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -9,6 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 
 import com.jayway.jsonpath.JsonPath;
+import io.github.applylog.llm.LlmClient;
+import io.github.applylog.llm.LlmReply;
 import io.github.applylog.mail.FakeMailSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +22,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -43,6 +48,9 @@ class MailFlowTest {
 
 	@Autowired
 	FakeMailSource inbox;
+
+	@MockitoBean
+	LlmClient llm;
 
 	long register(String company) throws Exception {
 		String body = mvc.perform(post("/api/applications").contentType(MediaType.APPLICATION_JSON)
@@ -94,6 +102,27 @@ class MailFlowTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.deleteSuggested").value(true))
 			.andExpect(jsonPath("$.application.stage").value("APPLIED"));
+	}
+
+	// BR-MAIL-03 (docs/규칙.md:66): 규칙으로 못 정한 메일을 LLM이 분류한다. 확신도 0.80은 반영, 0.79는 확인함.
+	@Test
+	void LLM_확신도_0_80은_반영_0_79는_그대로() throws Exception {
+		long at80 = register("경계팔십");
+		long at79 = register("경계칠십구");
+		given(llm.model()).willReturn("fake-model");
+
+		given(llm.chatJson(anyString(), anyString()))
+			.willReturn(new LlmReply("{\"category\":\"DOCUMENT_PASSED\",\"confidence\":0.80}", 1, 1));
+		inbox.put("", "[경계팔십] 전형 결과 안내", "다음 전형에 함께하게 되었습니다.");
+		sync();
+		given(llm.chatJson(anyString(), anyString()))
+			.willReturn(new LlmReply("{\"category\":\"DOCUMENT_PASSED\",\"confidence\":0.79}", 1, 1));
+		inbox.put("", "[경계칠십구] 전형 결과 안내", "다음 전형에 함께하게 되었습니다.");
+		sync();
+
+		mvc.perform(get("/api/applications"))
+			.andExpect(jsonPath("$[?(@.id == " + at80 + ")].stage", contains("DOCUMENT_PASSED")))
+			.andExpect(jsonPath("$[?(@.id == " + at79 + ")].stage", contains("APPLIED")));
 	}
 
 	// BR-MAIL-04 (docs/규칙.md:67)
