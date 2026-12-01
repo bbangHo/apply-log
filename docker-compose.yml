@@ -28,6 +28,8 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
+      # 빈 값으로 두면 reasoning_effort를 보내지 않는다 (콜론 없는 -: 빈 값은 그대로 둔다)
+      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT-none}
       # ADR 0001: Gmail 채용 라벨을 IMAP으로 읽는다
       GMAIL_ADDRESS: ${GMAIL_ADDRESS:-}
       GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:-}
