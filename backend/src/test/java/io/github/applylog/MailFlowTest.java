@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
+
 import com.jayway.jsonpath.JsonPath;
 import io.github.applylog.mail.FakeMailSource;
 import org.junit.jupiter.api.Test;
@@ -69,6 +71,29 @@ class MailFlowTest {
 			.andExpect(jsonPath("$.length()").value(2))
 			.andExpect(jsonPath("$[1].source").value("MAIL"))
 			.andExpect(jsonPath("$[1].mailEventId").isNumber());
+	}
+
+	// BR-MAIL-05 (docs/규칙.md:68), BR-PRG-09 (docs/규칙.md:51)
+	@Test
+	void 지원접수_메일로_지원이_생기고_되돌리면_삭제_안내() throws Exception {
+		inbox.put("", "[흐름신규] 지원서 접수 완료 안내", "지원해 주셔서 감사합니다.");
+
+		sync();
+
+		String list = mvc.perform(get("/api/applications"))
+			.andExpect(jsonPath("$[?(@.companyName == '흐름신규')].stage", contains("APPLIED")))
+			.andReturn().getResponse().getContentAsString();
+		long id = ((Number) JsonPath.<List<Object>>read(list, "$[?(@.companyName == '흐름신규')].id").get(0)).longValue();
+		String changes = mvc.perform(get("/api/applications/" + id + "/stage-changes"))
+			.andExpect(jsonPath("$.length()").value(1))
+			.andExpect(jsonPath("$[0].source").value("MAIL"))
+			.andReturn().getResponse().getContentAsString();
+		long first = ((Number) JsonPath.read(changes, "$[0].id")).longValue();
+
+		mvc.perform(post("/api/stage-changes/" + first + "/revert"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.deleteSuggested").value(true))
+			.andExpect(jsonPath("$.application.stage").value("APPLIED"));
 	}
 
 	// BR-MAIL-04 (docs/규칙.md:67)

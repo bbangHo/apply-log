@@ -14,6 +14,7 @@ import io.github.applylog.progress.ChangeSource;
 import io.github.applylog.progress.NewApplication;
 import io.github.applylog.progress.Outcome;
 import io.github.applylog.progress.ProgressChange;
+import io.github.applylog.progress.RevertResult;
 import io.github.applylog.progress.Stage;
 import io.github.applylog.progress.StageChange;
 import io.github.applylog.progress.TestDb;
@@ -158,7 +159,93 @@ class MailProcessorTest {
 		assertThat(current(closed).stage()).isEqualTo(APPLIED);
 	}
 
-	// BR-MAIL-05 (docs/규칙.md:68): 매칭되는 지원이 없으면 확인함으로 보낸다. 지원접수 메일로 새 지원을 만드는 것은 #8이다.
+	// BR-MAIL-05 (docs/규칙.md:68): 매칭되는 지원이 없는 지원접수 메일은 지원완료 단계로 지원과 회사를 만든다. 첫 이력 출처는 메일.
+	@Test
+	void BR_MAIL_05_지원접수_메일이면_회사와_지원을_새로_만든다() {
+		Mail mail = receive("", "[새상사] 지원서 접수 완료 안내", "지원해 주셔서 감사합니다.");
+
+		Application created = service.list(user).get(0);
+		assertThat(created.companyName()).isEqualTo("새상사");
+		assertThat(created.stage()).isEqualTo(APPLIED);
+		assertThat(created.outcome()).isEqualTo(Outcome.IN_PROGRESS);
+		assertThat(event(mail)).containsEntry("status", "APPLIED").containsEntry("application_id", created.id());
+		List<StageChange> history = service.stageChanges(user, created.id());
+		assertThat(history).hasSize(1);
+		assertThat(history.get(0).source()).isEqualTo(ChangeSource.MAIL);
+		assertThat(history.get(0).mailEventId()).isNotNull();
+	}
+
+	// BR-MAIL-05: 회사가 이미 있으면 그 회사에 지원만 만든다.
+	@Test
+	void BR_MAIL_05_있는_회사면_회사는_새로_만들지_않는다() {
+		service.delete(user, register("기존상사", APPLIED).id()); // 지원은 지워도 회사는 남는다
+
+		receive("", "[기존상사] 지원서 접수 완료", "");
+
+		assertThat(service.list(user)).extracting(Application::companyName).containsExactly("기존상사");
+		assertThat(TestDb.jdbc().sql("SELECT count(*) FROM companies WHERE user_id = ?").param(user)
+			.query(Integer.class).single()).isEqualTo(1);
+	}
+
+	// BR-MAIL-05: 제목에 [회사]가 없으면 발신자 표시 이름에서 뒤쪽 부서 표기를 빼고 회사 이름으로 쓴다.
+	@Test
+	void BR_MAIL_05_발신자_이름으로_회사를_만든다() {
+		receive("발신상사 채용팀", "지원서 접수 완료 안내", "");
+
+		assertThat(service.list(user)).extracting(Application::companyName).containsExactly("발신상사");
+	}
+
+	// BR-MAIL-05: 회사 이름을 찾지 못하면 만들지 않고 확인함으로 보낸다.
+	@Test
+	void BR_MAIL_05_회사_이름을_못_찾으면_확인함() {
+		Mail mail = receive("채용팀", "지원서 접수 완료 안내", "");
+
+		assertThat(service.list(user)).isEmpty();
+		assertThat(event(mail)).containsEntry("status", "IN_REVIEW").containsEntry("application_id", null);
+	}
+
+	// BR-PRG-03 (docs/규칙.md:45)와 BR-MAIL-07이 어긋나는 곳의 임시안: 종료된 지원까지 회사 이름이 걸리면 새로 만들지 않고 확인함.
+	@Test
+	void BR_PRG_03_종료된_지원의_회사_지원접수_메일은_새로_만들지_않고_확인함() {
+		Application closed = register("가짜상사", APPLIED);
+		service.changeProgress(user, closed.id(), new ProgressChange(APPLIED, 1, Outcome.WITHDRAWN));
+
+		Mail mail = receive("", "[가짜상사] 지원서 접수 완료", "");
+
+		assertThat(service.list(user)).hasSize(1);
+		assertThat(event(mail)).containsEntry("status", "IN_REVIEW").containsEntry("application_id", null);
+	}
+
+	// BR-PRG-09 (docs/규칙.md:51): 메일로 만든 지원의 첫 이력은 되돌릴 수 없다. 메일만 틀린 분류로 표시하고 지원 삭제를 안내한다.
+	@Test
+	void BR_PRG_09_메일로_만든_지원의_첫_이력을_되돌리면_삭제_안내() {
+		Mail mail = receive("", "[새상사] 지원서 접수 완료", "");
+		Application created = service.list(user).get(0);
+		StageChange first = service.stageChanges(user, created.id()).get(0);
+
+		RevertResult result = service.revert(user, first.id(), null);
+
+		assertThat(result.deleteSuggested()).isTrue();
+		assertThat(result.application().stage()).isEqualTo(APPLIED);
+		assertThat(TestDb.jdbc().sql("SELECT misclassified FROM mail_events WHERE user_id = ? AND message_id = ?")
+			.params(user, mail.messageId()).query(Boolean.class).single()).isTrue();
+	}
+
+	@Test
+	void 새_지원의_회사_이름_고르기() {
+		assertThat(MailProcessor.companyName(mail("", "[ 가짜상사 ] 지원서 접수 완료"))).hasValue("가짜상사");
+		assertThat(MailProcessor.companyName(mail("가짜상사 채용 담당자", "접수 안내"))).hasValue("가짜상사");
+		assertThat(MailProcessor.companyName(mail("Fake Inc. Recruiting Team", "접수 안내"))).hasValue("Fake Inc.");
+		assertThat(MailProcessor.companyName(mail("가짜상사", "접수 안내"))).hasValue("가짜상사");
+		assertThat(MailProcessor.companyName(mail("", "접수 안내"))).isEmpty();
+		assertThat(MailProcessor.companyName(mail("", "[(주)] 접수 안내"))).isEmpty();
+	}
+
+	static Mail mail(String fromName, String subject) {
+		return new Mail("<id@test>", "", fromName, subject, "", java.time.OffsetDateTime.now());
+	}
+
+	// BR-MAIL-05 (docs/규칙.md:68): 매칭되는 지원이 없는 지원접수 외 메일은 확인함으로 보낸다.
 	@Test
 	void BR_MAIL_05_매칭되는_지원이_없으면_확인함() {
 		register("가짜상사", APPLIED);

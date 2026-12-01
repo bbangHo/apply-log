@@ -135,19 +135,32 @@ public class ApplicationService {
 	public MailDecision applyMail(long userId, long applicationId, long mailEventId, MailCategory category,
 			Integer mailRound) {
 		Application current = find(userId, applicationId);
-		boolean mine = db.sql("SELECT count(*) FROM mail_events WHERE id = ? AND user_id = ?")
-			.params(mailEventId, userId)
-			.query(Integer.class)
-			.single() > 0;
-		if (!mine) {
-			throw new NoSuchElementException("메일 없음: " + mailEventId);
-		}
+		checkMailOwner(userId, mailEventId);
 		MailDecision decision = MailDecision.decide(current.progress(), category, mailRound);
 		if (decision instanceof MailDecision.Apply(Progress next)) {
 			setProgress(applicationId, next);
 			insertChange(applicationId, next, ChangeSource.MAIL, mailEventId);
 		}
 		return decision;
+	}
+
+	/**
+	 * BR-MAIL-05: 매칭되는 지원이 없는 지원접수 메일로 지원을 만든다. 단계는 지원완료, 회사가 없으면 회사도 만든다.
+	 * 첫 이력의 출처는 메일이라 되돌리면 지원 삭제를 안내하게 된다 (BR-PRG-09).
+	 */
+	public Application registerFromMail(long userId, String companyName, long mailEventId) {
+		ApplicationInfo info = validate(new ApplicationInfo(companyName, null, null, null));
+		checkMailOwner(userId, mailEventId);
+		Progress start = new Progress(Stage.APPLIED, 1, Outcome.IN_PROGRESS);
+		long id = db.sql("""
+				INSERT INTO applications (user_id, company_id, stage, stage_round, outcome)
+				VALUES (?, ?, ?, ?, ?) RETURNING id""")
+			.params(userId, companyId(userId, info.companyName()), start.stage().name(), start.round(),
+					start.outcome().name())
+			.query(Long.class)
+			.single();
+		insertChange(id, start, ChangeSource.MAIL, mailEventId);
+		return find(userId, id);
 	}
 
 	@Transactional(readOnly = true)
@@ -198,6 +211,16 @@ public class ApplicationService {
 		}
 		markMisclassified(change.mailEventId()); // 함께 되돌린 뒤쪽 이력의 메일은 표시하지 않는다 (BR-PRG-09)
 		return new RevertResult(find(userId, applicationId), false);
+	}
+
+	private void checkMailOwner(long userId, long mailEventId) {
+		boolean mine = db.sql("SELECT count(*) FROM mail_events WHERE id = ? AND user_id = ?")
+			.params(mailEventId, userId)
+			.query(Integer.class)
+			.single() > 0;
+		if (!mine) {
+			throw new NoSuchElementException("메일 없음: " + mailEventId);
+		}
 	}
 
 	private void markMisclassified(long mailEventId) {
