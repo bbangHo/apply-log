@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-// 메일은 모두 지어낸 것이다. 규칙 목록 자체는 임시값(#6)이라 여기서는 동작 방식만 본다.
+// 메일은 모두 지어낸 것이다. 규칙 목록은 바뀔 수 있어 여기서는 동작 방식만 본다.
 class KeywordRulesTest {
 
 	// BR-MAIL-02 (docs/규칙.md:65): 키워드 규칙에 걸린 메일은 그 분류로 정해진다.

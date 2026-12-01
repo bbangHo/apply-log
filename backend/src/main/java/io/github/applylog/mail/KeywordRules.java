@@ -15,7 +15,7 @@ import io.github.applylog.progress.MailCategory;
  */
 final class KeywordRules {
 
-	// 임시 목록: 수집 메일 28통에서 뽑았다. 사용자 확정 전이다 (#6).
+	// 수집 메일 28통에서 뽑아 2026-12-01 사용자가 확정했다 (#6). 같은 메일로 재서 실제 정확도는 아직 모른다.
 	static final Map<MailCategory, List<String>> RULES = new EnumMap<>(Map.of(
 			MailCategory.RECEIVED, List.of("지원서 접수 완료"),
 			MailCategory.DOCUMENT_PASSED, List.of("서류 전형 합격", "서류 전형에 합격"),

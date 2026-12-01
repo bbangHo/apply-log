@@ -8,7 +8,7 @@ import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 
 // 모듈 의존 방향 (docs/MVP-범위.md "모듈")
-// 지금은 progress·mail·posting·llm 패키지가 비어 있다. 빈 패키지에서 ArchUnit은 기본으로 실패하므로
+// 지금은 mail 패키지가 비어 있다. 빈 패키지에서 ArchUnit은 기본으로 실패하므로
 // allowEmptyShould(true)로 통과시킨다. 클래스가 생기면 규칙이 그대로 적용된다.
 @AnalyzeClasses(packages = "io.github.applylog", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {

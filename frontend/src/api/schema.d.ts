@@ -127,6 +127,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mail/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 메일 수동 동기화. 메일함에서 메일을 읽어 기록하고, 분류·매칭해 지원에 반영한다.
+         *     이미 처리한 Message-ID의 메일은 건너뛴다 (BR-MAIL-06).
+         *     반영 결과는 지원 목록과 단계 이력(변경 출처 MAIL)으로 확인한다.
+         */
+        post: operations["syncMail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/postings/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 공고 붙여넣기 미리보기. LLM이 공고 원문에서 회사 이름·공고 제목·마감일을 뽑는다. 아무것도 저장하지 않는다.
+         *     LLM 호출이 실패하거나 회사 이름·공고 제목을 못 뽑으면 manualInput이 true다. 화면은 직접 입력으로 안내한다.
+         *     LLM 호출은 성공·실패 모두 기록한다 (BR-LLM-01).
+         */
+        post: operations["parsePosting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/postings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 공고 붙여넣기 저장 (BR-PST-01). 회사·공고·지원을 만든다. 지원의 처음 단계는 관심이고, 단계 이력(공고 붙여넣기)을 하나 남긴다. */
+        post: operations["savePosting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -223,6 +282,35 @@ export interface components {
              * @enum {string|null}
              */
             choice?: "ROLLBACK_TO_HERE" | "MARK_MAIL_ONLY" | null;
+        };
+        PostingText: {
+            /** @description 붙여넣은 공고 원문 */
+            rawText: string;
+        };
+        /** @description 공고 원문에서 뽑은 값. 못 뽑은 값은 null이다. */
+        PostingDraft: {
+            companyName: string | null;
+            postingTitle: string | null;
+            /**
+             * Format: date
+             * @description 마감일
+             */
+            deadline: string | null;
+            /** @description true면 LLM이 실패했거나 회사 이름·공고 제목을 못 뽑았다. 직접 입력으로 안내한다. */
+            manualInput: boolean;
+        };
+        /** @description 저장할 공고. 미리보기 값을 사용자가 확인·수정한 것이다. */
+        NewPosting: {
+            /** @description 붙여넣은 공고 원문 */
+            rawText: string;
+            companyName: string;
+            postingTitle: string;
+            postingUrl?: string | null;
+            /**
+             * Format: date
+             * @description 마감일
+             */
+            deadline?: string | null;
         };
     };
     responses: never;
@@ -488,6 +576,86 @@ export interface operations {
             };
             /** @description 메일 출처가 아니거나 이미 되돌린 이력 */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    syncMail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 동기화를 마침 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    parsePosting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostingText"];
+            };
+        };
+        responses: {
+            /** @description 뽑은 값 (사용자가 확인하고 고친 뒤 저장한다) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostingDraft"];
+                };
+            };
+            /** @description 공고 원문이 비었음 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    savePosting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPosting"];
+            };
+        };
+        responses: {
+            /** @description 만든 지원 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"];
+                };
+            };
+            /** @description 공고 원문·회사 이름·공고 제목 중 하나가 비었음 */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

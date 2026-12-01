@@ -11,6 +11,8 @@ import java.util.Properties;
 
 import com.icegreen.greenmail.util.GreenMail;
 import com.icegreen.greenmail.util.ServerSetupTest;
+import io.github.applylog.llm.LlmClient;
+import io.github.applylog.llm.LlmService;
 import io.github.applylog.progress.ApplicationService;
 import io.github.applylog.progress.TestDb;
 import jakarta.mail.Folder;
@@ -110,7 +112,8 @@ class ImapMailSourceTest {
 	// BR-MAIL-08 (docs/규칙.md:71), BR-MAIL-06 (docs/규칙.md:69): UIDVALIDITY가 바뀌면 처음부터 읽고, 같은 메일은 다시 기록하지 않는다
 	@Test
 	void BR_MAIL_08_UIDVALIDITY가_바뀌면_처음부터_읽고_중복은_BR_MAIL_06이_막는다() throws Exception {
-		MailProcessor processor = new MailProcessor(TestDb.jdbc(), new ApplicationService(TestDb.jdbc()), 200);
+		MailProcessor processor = new MailProcessor(TestDb.jdbc(), new ApplicationService(TestDb.jdbc()),
+				new LlmMailClassifier(new LlmService(org.mockito.Mockito.mock(LlmClient.class), TestDb.jdbc())), 200);
 		put(LABEL, "가나상사 서류 전형 결과", "서류 전형에 합격하셨습니다.");
 		put(LABEL, "(광고) 채용 소식", "뉴스레터");
 		source.read(user, mail -> processor.process(user, mail));
