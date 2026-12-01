@@ -48,3 +48,13 @@ pitest {
 	targetClasses = setOf("io.github.applylog.progress.*")
 	targetTests = setOf("io.github.applylog.progress.*")
 }
+
+// 분류 모델 비교 (#4). LLM 서버가 있어야 해서 test·check·CI에 넣지 않는다. 쓰는 법: docs/모델-비교-실행.md
+tasks.register<JavaExec>("modelEval") {
+	group = "verification"
+	description = "평가 메일을 앱과 같은 흐름(규칙 → LLM)으로 분류해 모델별 정확도·시간·확신도를 낸다"
+	classpath = sourceSets["test"].runtimeClasspath
+	mainClass = "io.github.applylog.mail.ModelEval"
+	workingDir = rootDir.parentFile // 경로 인자는 레포 루트 기준
+	jvmArgs("-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8")
+}
