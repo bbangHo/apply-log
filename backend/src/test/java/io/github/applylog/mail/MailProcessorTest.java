@@ -1,0 +1,231 @@
+package io.github.applylog.mail;
+
+import static io.github.applylog.progress.Stage.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
+import io.github.applylog.progress.Application;
+import io.github.applylog.progress.ApplicationService;
+import io.github.applylog.progress.ChangeSource;
+import io.github.applylog.progress.NewApplication;
+import io.github.applylog.progress.Outcome;
+import io.github.applylog.progress.ProgressChange;
+import io.github.applylog.progress.Stage;
+import io.github.applylog.progress.StageChange;
+import io.github.applylog.progress.TestDb;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+// 메일은 모두 지어낸 것이다. 근거: docs/규칙.md (줄 번호는 각 테스트에)
+class MailProcessorTest {
+
+	static final int BODY_CHARS = 200;
+
+	ApplicationService service;
+
+	MailProcessor processor;
+
+	FakeMailSource inbox;
+
+	long user;
+
+	@BeforeAll
+	static void docker() {
+		assumeTrue(TestDb.dockerAvailable(), "Docker가 없어 DB 테스트를 건너뛴다");
+	}
+
+	@BeforeEach
+	void setUp() {
+		service = new ApplicationService(TestDb.jdbc());
+		processor = new MailProcessor(TestDb.jdbc(), service, BODY_CHARS);
+		inbox = new FakeMailSource();
+		user = TestDb.newUser();
+	}
+
+	Application register(String company, Stage stage) {
+		return service.register(user, new NewApplication(company, null, null, null, stage));
+	}
+
+	Mail receive(String fromName, String subject, String body) {
+		Mail mail = inbox.put(fromName, subject, body);
+		processor.process(user, mail);
+		return mail;
+	}
+
+	Application current(Application app) {
+		return service.list(user).stream().filter(a -> a.id() == app.id()).findFirst().orElseThrow();
+	}
+
+	Map<String, Object> event(Mail mail) {
+		return TestDb.jdbc().sql("SELECT status, application_id, category, confidence, classified_by FROM mail_events WHERE user_id = ? AND message_id = ?")
+			.params(user, mail.messageId())
+			.query()
+			.singleRow();
+	}
+
+	// BR-MAIL-02 (docs/규칙.md:65), BR-PRG-08 (docs/규칙.md:50): 키워드 규칙으로 분류한 메일은 확신도 1.0으로 자동 반영하고, 출처 메일 이력을 남긴다.
+	@Test
+	void BR_MAIL_02_규칙으로_분류하면_확신도_1_0으로_반영하고_이력_출처는_메일() {
+		Application app = register("가짜상사", APPLIED);
+
+		Mail mail = receive("", "[가짜상사] 서류 전형 합격 안내", "축하드립니다.");
+
+		assertThat(current(app).stage()).isEqualTo(DOCUMENT_PASSED);
+		Map<String, Object> e = event(mail);
+		assertThat(e).containsEntry("status", "APPLIED").containsEntry("application_id", app.id())
+			.containsEntry("category", "DOCUMENT_PASSED").containsEntry("classified_by", "RULE");
+		assertThat((BigDecimal) e.get("confidence")).isEqualByComparingTo("1.0");
+		List<StageChange> history = service.stageChanges(user, app.id());
+		StageChange last = history.get(history.size() - 1);
+		assertThat(last.source()).isEqualTo(ChangeSource.MAIL);
+		assertThat(last.stage()).isEqualTo(DOCUMENT_PASSED);
+	}
+
+	// BR-PRG-07 (docs/규칙.md:49): 메일에 적힌 면접 차수로 반영한다.
+	@Test
+	void BR_PRG_07_메일의_면접_차수로_반영() {
+		Application app = register("가짜상사", DOCUMENT_PASSED);
+
+		receive("", "[가짜상사] 2차 면접 안내", "일시를 확인해 주세요.");
+
+		assertThat(current(app).stage()).isEqualTo(INTERVIEW);
+		assertThat(current(app).round()).isEqualTo(2);
+	}
+
+	// BR-MAIL-07 (docs/규칙.md:70): 제목, 본문 앞부분, 발신자 표시 이름 어디에 회사 이름이 있어도 매칭한다.
+	@Test
+	void BR_MAIL_07_제목_본문_앞부분_발신자_이름으로_매칭() {
+		Application bySubject = register("제목상사", APPLIED);
+		Application byBody = register("본문상사", APPLIED);
+		Application bySender = register("발신상사", APPLIED);
+
+		receive("", "[제목상사] 서류 전형 합격", "");
+		receive("", "결과 안내", "본문상사 채용 담당자입니다. 서류 전형에 합격하셨습니다.");
+		receive("발신상사 채용팀", "결과 안내", "서류 전형 합격을 축하드립니다.");
+
+		assertThat(List.of(current(bySubject), current(byBody), current(bySender)))
+			.extracting(Application::stage).containsOnly(DOCUMENT_PASSED);
+	}
+
+	// BR-MAIL-07: 본문 앞부분 밖에만 회사 이름이 있으면 매칭하지 않는다.
+	@Test
+	void BR_MAIL_07_본문_앞부분_밖의_회사_이름은_보지_않는다() {
+		Application app = register("뒤쪽상사", APPLIED);
+
+		Mail mail = receive("", "결과 안내", "서류 전형 합격을 축하드립니다." + " ".repeat(BODY_CHARS) + "뒤쪽상사 드림");
+
+		assertThat(current(app).stage()).isEqualTo(APPLIED);
+		assertThat(event(mail)).containsEntry("status", "IN_REVIEW");
+	}
+
+	// BR-MAIL-07: 비교할 때 양쪽에서 공백, "(주)", "주식회사"를 뺀다.
+	@Test
+	void BR_MAIL_07_공백과_주식회사_표기는_빼고_비교() {
+		Application app = register("(주) 가짜 상사", APPLIED);
+
+		receive("", "[주식회사 가짜상사] 서류 전형 합격", "");
+
+		assertThat(current(app).stage()).isEqualTo(DOCUMENT_PASSED);
+	}
+
+	// BR-MAIL-07: 두 건 이상 걸리면 확인함으로 보낸다. BR-APP-02 (docs/규칙.md:11): 같은 회사에 진행 중인 지원이 여러 건일 수 있다.
+	@Test
+	void BR_MAIL_07_두_건_이상_걸리면_확인함() {
+		Application first = register("가짜상사", APPLIED);
+		Application second = register("가짜상사", APPLIED);
+
+		Mail mail = receive("", "[가짜상사] 서류 전형 합격", "");
+
+		assertThat(List.of(current(first), current(second))).extracting(Application::stage).containsOnly(APPLIED);
+		assertThat(event(mail)).containsEntry("status", "IN_REVIEW").containsEntry("application_id", null);
+	}
+
+	// BR-MAIL-07: 진행 중인 지원만 매칭한다.
+	@Test
+	void BR_MAIL_07_종료된_지원은_매칭하지_않는다() {
+		Application closed = register("가짜상사", APPLIED);
+		service.changeProgress(user, closed.id(), new ProgressChange(APPLIED, 1, Outcome.WITHDRAWN));
+		Application open = register("가짜상사", APPLIED);
+
+		receive("", "[가짜상사] 서류 전형 합격", "");
+
+		assertThat(current(open).stage()).isEqualTo(DOCUMENT_PASSED);
+		assertThat(current(closed).stage()).isEqualTo(APPLIED);
+	}
+
+	// BR-MAIL-05 (docs/규칙.md:68): 매칭되는 지원이 없으면 확인함으로 보낸다. 지원접수 메일로 새 지원을 만드는 것은 #8이다.
+	@Test
+	void BR_MAIL_05_매칭되는_지원이_없으면_확인함() {
+		register("가짜상사", APPLIED);
+
+		Mail mail = receive("", "[다른상사] 서류 전형 합격", "");
+
+		assertThat(event(mail)).containsEntry("status", "IN_REVIEW").containsEntry("application_id", null);
+	}
+
+	// BR-MAIL-04 (docs/규칙.md:67): 무관 메일은 반영하지 않고 무시한다. 회사 이름이 있어도 매칭보다 먼저다.
+	@Test
+	void BR_MAIL_04_무관_메일은_무시() {
+		Application app = register("가짜상사", APPLIED);
+
+		Mail mail = receive("", "(광고) 가짜상사 이번 주 채용 소식", "");
+
+		assertThat(current(app).stage()).isEqualTo(APPLIED);
+		assertThat(event(mail)).containsEntry("status", "IGNORED").containsEntry("category", "IRRELEVANT");
+	}
+
+	// BR-MAIL-02: 규칙으로 정하지 못한 메일은 반영하지 않는다. LLM 분류(#9) 전까지는 확인함으로 보낸다.
+	@Test
+	void BR_MAIL_02_규칙으로_못_정하면_확인함() {
+		Application app = register("가짜상사", APPLIED);
+
+		Mail mail = receive("", "[가짜상사] 안내드립니다", "일정을 확인해 주세요.");
+
+		assertThat(current(app).stage()).isEqualTo(APPLIED);
+		assertThat(event(mail)).containsEntry("status", "IN_REVIEW").containsEntry("category", null)
+			.containsEntry("classified_by", null);
+	}
+
+	// BR-PRG-05 (docs/규칙.md:47): 판정 함수가 확인함으로 보낸 메일도 매칭한 지원을 기록한다.
+	@Test
+	void 판정이_확인함이면_지원만_연결하고_바꾸지_않는다() {
+		Application app = register("가짜상사", INTERVIEW);
+
+		Mail mail = receive("", "[가짜상사] 서류 전형 합격", "");
+
+		assertThat(current(app).stage()).isEqualTo(INTERVIEW);
+		assertThat(event(mail)).containsEntry("status", "IN_REVIEW").containsEntry("application_id", app.id());
+	}
+
+	// BR-MAIL-06 (docs/규칙.md:69): 이미 처리한 Message-ID의 메일은 다시 처리하지 않는다.
+	@Test
+	void BR_MAIL_06_같은_Message_ID는_다시_처리하지_않는다() {
+		Application app = register("가짜상사", APPLIED);
+		Mail mail = receive("", "[가짜상사] 서류 전형 합격", "");
+		service.changeProgress(user, app.id(), new ProgressChange(APPLIED, 1, null)); // 사용자가 직접 되돌려 둠
+
+		processor.process(user, mail);
+
+		assertThat(current(app).stage()).isEqualTo(APPLIED);
+		assertThat(TestDb.jdbc().sql("SELECT count(*) FROM mail_events WHERE user_id = ?").param(user)
+			.query(Integer.class).single()).isEqualTo(1);
+	}
+
+	// BR-USR-01 (docs/규칙.md:20): 다른 사용자의 지원에는 매칭하지 않는다.
+	@Test
+	void BR_USR_01_다른_사용자의_지원은_매칭하지_않는다() {
+		long other = TestDb.newUser();
+		service.register(other, new NewApplication("가짜상사", null, null, null, APPLIED));
+
+		Mail mail = receive("", "[가짜상사] 서류 전형 합격", "");
+
+		assertThat(service.list(other)).extracting(Application::stage).containsExactly(APPLIED);
+		assertThat(event(mail)).containsEntry("status", "IN_REVIEW");
+	}
+
+}

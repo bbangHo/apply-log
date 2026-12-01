@@ -127,6 +127,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mail/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 메일 수동 동기화. 메일함에서 메일을 읽어 기록하고, 분류·매칭해 지원에 반영한다.
+         *     이미 처리한 Message-ID의 메일은 건너뛴다 (BR-MAIL-06).
+         *     반영 결과는 지원 목록과 단계 이력(변경 출처 MAIL)으로 확인한다.
+         */
+        post: operations["syncMail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/postings/parse": {
         parameters: {
             query?: never;
@@ -555,6 +576,24 @@ export interface operations {
             };
             /** @description 메일 출처가 아니거나 이미 되돌린 이력 */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    syncMail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 동기화를 마침 */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
