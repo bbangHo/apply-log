@@ -148,6 +148,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 확인함 목록 (받은 시각 최근 순). 처리 상태가 IN_REVIEW인 메일이다.
+         *     후보 지원은 지금 지원 목록으로 매칭(BR-MAIL-07)해 다시 계산한다. 종료된 지원도 회사 이름이 걸리면 후보다.
+         */
+        get: operations["listInbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbox/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 메일 id */
+                id: components["parameters"]["MailId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 확인함 메일을 고른 지원·분류로 반영한다. 사용자의 결정이라 BR-PRG-03~07로 거르지 않고 분류가 가리키는 값으로 바꾼다.
+         *     값이 바뀌면 단계 이력(변경 출처 MAIL, 근거 메일)을 남긴다. 메일은 RESOLVED가 되고 분류는 사용자 것(USER)으로 바뀐다.
+         *     면접 차수는 메일에 적힌 차수, 없으면 BR-PRG-07을 따른다.
+         */
+        post: operations["resolveInboxMail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbox/{id}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 메일 id */
+                id: components["parameters"]["MailId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 확인함 메일을 반영하지 않고 넘긴다. 메일은 IGNORED가 된다. */
+        post: operations["skipInboxMail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/postings/parse": {
         parameters: {
             query?: never;
@@ -312,11 +376,40 @@ export interface components {
              */
             deadline?: string | null;
         };
+        /**
+         * @description 메일 분류
+         * @enum {string}
+         */
+        MailCategory: "RECEIVED" | "DOCUMENT_PASSED" | "CODING_TEST" | "INTERVIEW" | "FINAL_PASSED" | "REJECTED" | "IRRELEVANT";
+        /** @description 확인함 메일 */
+        InboxMail: {
+            /** Format: int64 */
+            id: number;
+            subject: string;
+            /** Format: date-time */
+            receivedAt: string;
+            /** @description 앱이 추측한 분류. 못 정했으면 null */
+            category: components["schemas"]["MailCategory"] | null;
+            /** @description 확신도 0~1. 분류가 없으면 null */
+            confidence: number | null;
+            /** @description 회사 이름이 걸린 지원 (BR-MAIL-07, 종료된 지원 포함). 없으면 빈 목록 */
+            candidates: components["schemas"]["Application"][];
+        };
+        ResolveRequest: {
+            /**
+             * Format: int64
+             * @description 반영할 지원 id
+             */
+            applicationId: number;
+            category: components["schemas"]["MailCategory"];
+        };
     };
     responses: never;
     parameters: {
         /** @description 지원 id */
         ApplicationId: number;
+        /** @description 메일 id */
+        MailId: number;
     };
     requestBodies: never;
     headers: never;
@@ -594,6 +687,109 @@ export interface operations {
         responses: {
             /** @description 동기화를 마침 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listInbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 확인함 메일 목록 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxMail"][];
+                };
+            };
+        };
+    };
+    resolveInboxMail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 메일 id */
+                id: components["parameters"]["MailId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description 반영한 지원 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Application"];
+                };
+            };
+            /** @description 지원·분류가 없거나 분류가 무관(IRRELEVANT, 넘기기를 쓴다) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 메일 또는 지원 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 확인함에 없는 메일 (이미 처리함) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    skipInboxMail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 메일 id */
+                id: components["parameters"]["MailId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 넘김 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 메일 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 확인함에 없는 메일 (이미 처리함) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

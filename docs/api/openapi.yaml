@@ -172,6 +172,65 @@ paths:
         "204":
           description: 동기화를 마침
 
+  /api/inbox:
+    get:
+      operationId: listInbox
+      summary: |
+        확인함 목록 (받은 시각 최근 순). 처리 상태가 IN_REVIEW인 메일이다.
+        후보 지원은 지금 지원 목록으로 매칭(BR-MAIL-07)해 다시 계산한다. 종료된 지원도 회사 이름이 걸리면 후보다.
+      responses:
+        "200":
+          description: 확인함 메일 목록
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InboxMail"
+
+  /api/inbox/{id}/resolve:
+    parameters:
+      - $ref: "#/components/parameters/MailId"
+    post:
+      operationId: resolveInboxMail
+      summary: |
+        확인함 메일을 고른 지원·분류로 반영한다. 사용자의 결정이라 BR-PRG-03~07로 거르지 않고 분류가 가리키는 값으로 바꾼다.
+        값이 바뀌면 단계 이력(변경 출처 MAIL, 근거 메일)을 남긴다. 메일은 RESOLVED가 되고 분류는 사용자 것(USER)으로 바뀐다.
+        면접 차수는 메일에 적힌 차수, 없으면 BR-PRG-07을 따른다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResolveRequest"
+      responses:
+        "200":
+          description: 반영한 지원
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Application"
+        "400":
+          description: 지원·분류가 없거나 분류가 무관(IRRELEVANT, 넘기기를 쓴다)
+        "404":
+          description: 메일 또는 지원 없음
+        "409":
+          description: 확인함에 없는 메일 (이미 처리함)
+
+  /api/inbox/{id}/skip:
+    parameters:
+      - $ref: "#/components/parameters/MailId"
+    post:
+      operationId: skipInboxMail
+      summary: 확인함 메일을 반영하지 않고 넘긴다. 메일은 IGNORED가 된다.
+      responses:
+        "204":
+          description: 넘김
+        "404":
+          description: 메일 없음
+        "409":
+          description: 확인함에 없는 메일 (이미 처리함)
+
   /api/postings/parse:
     post:
       operationId: parsePosting
@@ -222,6 +281,15 @@ components:
       in: path
       required: true
       description: 지원 id
+      schema:
+        type: integer
+        format: int64
+
+    MailId:
+      name: id
+      in: path
+      required: true
+      description: 메일 id
       schema:
         type: integer
         format: int64
@@ -415,3 +483,46 @@ components:
           description: 마감일
           type: [string, "null"]
           format: date
+
+    MailCategory:
+      description: 메일 분류
+      type: string
+      enum: [RECEIVED, DOCUMENT_PASSED, CODING_TEST, INTERVIEW, FINAL_PASSED, REJECTED, IRRELEVANT]
+
+    InboxMail:
+      description: 확인함 메일
+      type: object
+      required: [id, subject, receivedAt, category, confidence, candidates]
+      properties:
+        id:
+          type: integer
+          format: int64
+        subject:
+          type: string
+        receivedAt:
+          type: string
+          format: date-time
+        category:
+          description: 앱이 추측한 분류. 못 정했으면 null
+          oneOf:
+            - $ref: "#/components/schemas/MailCategory"
+            - type: "null"
+        confidence:
+          description: 확신도 0~1. 분류가 없으면 null
+          type: [number, "null"]
+        candidates:
+          description: 회사 이름이 걸린 지원 (BR-MAIL-07, 종료된 지원 포함). 없으면 빈 목록
+          type: array
+          items:
+            $ref: "#/components/schemas/Application"
+
+    ResolveRequest:
+      type: object
+      required: [applicationId, category]
+      properties:
+        applicationId:
+          description: 반영할 지원 id
+          type: integer
+          format: int64
+        category:
+          $ref: "#/components/schemas/MailCategory"

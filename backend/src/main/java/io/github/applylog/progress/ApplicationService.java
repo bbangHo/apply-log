@@ -160,6 +160,25 @@ public class ApplicationService {
 	}
 
 	/**
+	 * 확인함에서 사용자가 고른 지원·분류로 메일을 반영한다. 사용자의 결정이라 BR-PRG-03~07로 거르지 않고 분류가 가리키는 값으로 바꾼다.
+	 * 바뀐 게 없으면 이력도 없다 (BR-PRG-08). 메일 처리 상태는 부르는 쪽(mail)이 정한다.
+	 */
+	public Application resolveMail(long userId, long applicationId, long mailEventId, MailCategory category,
+			Integer mailRound) {
+		if (category == MailCategory.IRRELEVANT) {
+			throw new IllegalArgumentException("무관 메일은 반영하지 않고 넘긴다");
+		}
+		Application current = find(userId, applicationId);
+		checkMailOwner(userId, mailEventId);
+		Progress next = MailDecision.next(current.progress(), category, mailRound);
+		if (!next.equals(current.progress())) {
+			setProgress(applicationId, next);
+			insertChange(applicationId, next, ChangeSource.MAIL, mailEventId);
+		}
+		return find(userId, applicationId);
+	}
+
+	/**
 	 * BR-MAIL-05: 매칭되는 지원이 없는 지원접수 메일로 지원을 만든다. 단계는 지원완료, 회사가 없으면 회사도 만든다.
 	 * 첫 이력의 출처는 메일이라 되돌리면 지원 삭제를 안내하게 된다 (BR-PRG-09).
 	 */
