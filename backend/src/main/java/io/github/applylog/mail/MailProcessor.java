@@ -39,11 +39,11 @@ public class MailProcessor {
 	public void process(long userId, Mail mail) {
 		Optional<MailCategory> category = KeywordRules.classify(mail.subject(), mail.body());
 		Optional<Long> inserted = db.sql("""
-				INSERT INTO mail_events (user_id, message_id, from_address, subject, body_text, received_at,
+				INSERT INTO mail_events (user_id, message_id, from_address, from_name, subject, body_text, received_at,
 				                         category, confidence, classified_by, status)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
 				ON CONFLICT (user_id, message_id) DO NOTHING RETURNING id""")
-			.params(userId, mail.messageId(), mail.fromAddress(), mail.subject(), mail.body(), mail.receivedAt(),
+			.params(userId, mail.messageId(), mail.fromAddress(), mail.fromName(), mail.subject(), mail.body(), mail.receivedAt(),
 					category.map(Enum::name).orElse(null), category.isPresent() ? 1.0 : null, // BR-MAIL-02
 					category.isPresent() ? "RULE" : null)
 			.query(Long.class)
@@ -100,7 +100,7 @@ public class MailProcessor {
 	}
 
 	/** BR-MAIL-07: 제목, 본문 앞부분, 발신자 표시 이름에 회사 이름이 들어 있는 지원. 종료된 지원도 돌려주니 부르는 쪽이 거른다. */
-	private List<Application> match(long userId, Mail mail) {
+	List<Application> match(long userId, Mail mail) {
 		String head = mail.body().substring(0, Math.min(mail.body().length(), matchBodyChars));
 		String text = normalize(mail.subject() + "\n" + head + "\n" + mail.fromName());
 		return applications.list(userId).stream()
