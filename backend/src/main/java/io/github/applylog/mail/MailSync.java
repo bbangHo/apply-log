@@ -12,17 +12,16 @@ public class MailSync {
 
 	private final MailProcessor processor;
 
-	/** @param sources 지금은 테스트의 가짜 메일함뿐이다. IMAP(#10)이 생기기 전 실행 환경에서는 비어 있다. */
+	/** @param sources 실행 환경은 IMAP 하나, 테스트는 가짜 메일함이 더해진다. */
 	public MailSync(List<MailSource> sources, MailProcessor processor) {
 		this.sources = sources;
 		this.processor = processor;
 	}
 
-	public void sync(long userId) {
+	// 주기 동기화와 수동 동기화가 겹치면 이어 읽기 위치를 서로 덮어쓰므로 한 번에 하나만 돈다.
+	public synchronized void sync(long userId) {
 		for (MailSource source : sources) {
-			for (Mail mail : source.fetch(userId)) {
-				processor.process(userId, mail);
-			}
+			source.read(userId, mail -> processor.process(userId, mail));
 		}
 	}
 

@@ -221,7 +221,7 @@ class MailProcessorTest {
 		assertThat(event(mail)).containsEntry("status", "IN_REVIEW").containsEntry("application_id", null);
 	}
 
-	// BR-PRG-03 (docs/규칙.md:45)와 BR-MAIL-07이 어긋나는 곳의 임시안: 종료된 지원까지 회사 이름이 걸리면 새로 만들지 않고 확인함.
+	// BR-PRG-03 (docs/규칙.md:45)와 BR-MAIL-07이 어긋나는 곳 (2026-12-01 확정): 종료된 지원까지 회사 이름이 걸리면 새로 만들지 않고 확인함.
 	@Test
 	void BR_PRG_03_종료된_지원의_회사_지원접수_메일은_새로_만들지_않고_확인함() {
 		Application closed = register("가짜상사", APPLIED);

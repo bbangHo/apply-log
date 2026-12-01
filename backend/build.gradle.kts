@@ -20,6 +20,7 @@ repositories {
 
 dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-flyway")
+	implementation("org.springframework.boot:spring-boot-starter-mail") // Gmail IMAP (Jakarta Mail, #10)
 	implementation("org.springframework.boot:spring-boot-starter-webmvc")
 	implementation("org.flywaydb:flyway-database-postgresql")
 	runtimeOnly("org.postgresql:postgresql")
@@ -30,6 +31,7 @@ dependencies {
 	testImplementation("org.testcontainers:testcontainers-postgresql")
 	testImplementation("com.tngtech.archunit:archunit-junit5:1.5.1")
 	testImplementation("net.jqwik:jqwik:1.10.2")
+	testImplementation("com.icegreen:greenmail:2.1.15") // 테스트용 IMAP 서버 (#10)
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

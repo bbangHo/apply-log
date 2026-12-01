@@ -74,7 +74,7 @@ public class MailProcessor {
 		}
 		List<Application> named = match(userId, mail);
 		List<Application> matched = named.stream().filter(a -> !a.outcome().closed()).toList();
-		// 임시안(사용자 확정 필요): 종료된 지원까지 회사 이름이 걸리면 새로 만들지 않는다 (BR-PRG-03, 같은 회사 재지원일 수 있음)
+		// 2026-12-01 확정: 종료된 지원까지 회사 이름이 걸리면 새로 만들지 않는다 (BR-PRG-03, 같은 회사 재지원일 수 있음)
 		if (named.isEmpty() && category.get() == MailCategory.RECEIVED) {
 			Optional<String> company = companyName(mail);
 			if (company.isPresent()) {
@@ -113,7 +113,7 @@ public class MailProcessor {
 
 	/**
 	 * 새 지원의 회사 이름: 제목 첫 [대괄호] 안, 없으면 발신자 표시 이름에서 뒤쪽 부서 표기를 뺀 것. 못 찾으면 빈 값(확인함).
-	 * shortcut: 임시 규칙(사용자 확정 필요). "[안내]"처럼 회사가 아닌 말머리도 회사 이름이 된다. 틀리면 되돌리기 → 지원 삭제.
+	 * shortcut: "[안내]"처럼 회사가 아닌 말머리도 회사 이름이 된다. 틀리면 되돌리기 → 지원 삭제. 실제 지원접수 메일 형태를 모으면 다시 본다.
 	 */
 	static Optional<String> companyName(Mail mail) {
 		Matcher bracket = BRACKET.matcher(mail.subject());

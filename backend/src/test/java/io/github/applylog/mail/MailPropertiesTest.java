@@ -75,9 +75,9 @@ class MailPropertiesTest {
 		FakeMailSource inbox = new FakeMailSource();
 		parts.forEach(p -> inbox.put(p[0], p[1], p[2]));
 
-		inbox.fetch(user).forEach(m -> processor.process(user, m));
+		inbox.read(user, m -> processor.process(user, m));
 		List<Map<String, Object>> once = snapshot(user);
-		inbox.fetch(user).forEach(m -> processor.process(user, m));
+		inbox.read(user, m -> processor.process(user, m));
 
 		assertThat(snapshot(user)).isEqualTo(once);
 	}
