@@ -186,6 +186,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 자동 반영 지표. 현재 사용자의 단계 이력·메일 기록으로 센다.
+         *     자동 반영률: 단계 이력 전체(되돌린 이력 포함) 중 변경 출처가 메일인 이력의 비율.
+         *     분류 정확도: 메일로 단계를 바꾼 메일 중 틀린 분류로 표시되지 않은(되돌리지 않은) 메일의 비율.
+         */
+        get: operations["getMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -193,6 +214,28 @@ export interface components {
         Health: {
             /** @enum {string} */
             status: "UP";
+        };
+        /** @description 비율. 화면은 numerator/denominator로 "n/m"을 보여 줄 수 있다. */
+        Ratio: {
+            /**
+             * Format: int64
+             * @description 분자
+             */
+            numerator: number;
+            /**
+             * Format: int64
+             * @description 분모
+             */
+            denominator: number;
+            /** @description numerator / denominator (0~1). 분모가 0이면 null */
+            rate: number | null;
+        };
+        /** @description 자동 반영 지표 */
+        Metrics: {
+            /** @description 자동 반영률. 분자는 메일 출처 단계 이력 수, 분모는 단계 이력 전체 수(되돌린 이력 포함) */
+            autoApplyRate: components["schemas"]["Ratio"];
+            /** @description 분류 정확도. 분자는 되돌리지 않은 메일 수, 분모는 메일로 단계를 바꾼 메일 수. 분모 - 분자가 되돌린(틀린 분류) 메일 수다. */
+            classificationAccuracy: components["schemas"]["Ratio"];
         };
         /**
          * @description 단계 (BR-PRG-01 순서)
@@ -660,6 +703,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 지표 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Metrics"];
+                };
             };
         };
     };
