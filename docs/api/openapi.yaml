@@ -274,6 +274,21 @@ paths:
         "400":
           description: 공고 원문·회사 이름·공고 제목 중 하나가 비었음
 
+  /api/metrics:
+    get:
+      operationId: getMetrics
+      summary: |
+        자동 반영 지표. 현재 사용자의 단계 이력·메일 기록으로 센다.
+        자동 반영률: 단계 이력 전체(되돌린 이력 포함) 중 변경 출처가 메일인 이력의 비율.
+        분류 정확도: 메일로 단계를 바꾼 메일 중 틀린 분류로 표시되지 않은(되돌리지 않은) 메일의 비율.
+      responses:
+        "200":
+          description: 지표
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Metrics"
+
 components:
   parameters:
     ApplicationId:
@@ -302,6 +317,35 @@ components:
         status:
           type: string
           enum: [UP]
+
+    Ratio:
+      description: 비율. 화면은 numerator/denominator로 "n/m"을 보여 줄 수 있다.
+      type: object
+      required: [numerator, denominator, rate]
+      properties:
+        numerator:
+          description: 분자
+          type: integer
+          format: int64
+        denominator:
+          description: 분모
+          type: integer
+          format: int64
+        rate:
+          description: numerator / denominator (0~1). 분모가 0이면 null
+          type: [number, "null"]
+
+    Metrics:
+      description: 자동 반영 지표
+      type: object
+      required: [autoApplyRate, classificationAccuracy]
+      properties:
+        autoApplyRate:
+          description: 자동 반영률. 분자는 메일 출처 단계 이력 수, 분모는 단계 이력 전체 수(되돌린 이력 포함)
+          $ref: "#/components/schemas/Ratio"
+        classificationAccuracy:
+          description: 분류 정확도. 분자는 되돌리지 않은 메일 수, 분모는 메일로 단계를 바꾼 메일 수. 분모 - 분자가 되돌린(틀린 분류) 메일 수다.
+          $ref: "#/components/schemas/Ratio"
 
     Stage:
       description: 단계 (BR-PRG-01 순서)
