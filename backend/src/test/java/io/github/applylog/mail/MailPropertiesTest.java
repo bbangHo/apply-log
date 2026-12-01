@@ -1,10 +1,16 @@
 package io.github.applylog.mail;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 
 import java.util.List;
 import java.util.Map;
 
+import io.github.applylog.llm.LlmClient;
+import io.github.applylog.llm.LlmReply;
+import io.github.applylog.llm.LlmService;
 import io.github.applylog.progress.ApplicationService;
 import io.github.applylog.progress.NewApplication;
 import io.github.applylog.progress.Outcome;
@@ -55,7 +61,12 @@ class MailPropertiesTest {
 			@ForAll @Size(min = 1, max = 6) List<@net.jqwik.api.From("mail") String[]> parts) {
 		Assume.that(TestDb.dockerAvailable());
 		ApplicationService service = new ApplicationService(TestDb.jdbc());
-		MailProcessor processor = new MailProcessor(TestDb.jdbc(), service, 200);
+		LlmClient llm = mock(LlmClient.class); // 규칙으로 못 정한 메일은 LLM이 확신해서 서류합격으로 답한다
+		given(llm.model()).willReturn("fake-model");
+		given(llm.chatJson(anyString(), anyString()))
+			.willReturn(new LlmReply("{\"category\":\"DOCUMENT_PASSED\",\"confidence\":0.9}", 1, 1));
+		MailProcessor processor = new MailProcessor(TestDb.jdbc(), service,
+				new LlmMailClassifier(new LlmService(llm, TestDb.jdbc())), 200);
 		long user = TestDb.newUser();
 		for (Start s : starts) {
 			long id = service.register(user, new NewApplication(s.company(), null, null, null, null)).id();

@@ -2,12 +2,22 @@ package io.github.applylog.mail;
 
 import static io.github.applylog.progress.Stage.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willReturn;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
+import io.github.applylog.llm.LlmClient;
+import io.github.applylog.llm.LlmException;
+import io.github.applylog.llm.LlmReply;
+import io.github.applylog.llm.LlmService;
 import io.github.applylog.progress.Application;
 import io.github.applylog.progress.ApplicationService;
 import io.github.applylog.progress.ChangeSource;
@@ -21,6 +31,7 @@ import io.github.applylog.progress.TestDb;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 // 메일은 모두 지어낸 것이다. 근거: docs/규칙.md (줄 번호는 각 테스트에)
 class MailProcessorTest {
@@ -28,6 +39,8 @@ class MailProcessorTest {
 	static final int BODY_CHARS = 200;
 
 	ApplicationService service;
+
+	LlmClient llm;
 
 	MailProcessor processor;
 
@@ -43,7 +56,11 @@ class MailProcessorTest {
 	@BeforeEach
 	void setUp() {
 		service = new ApplicationService(TestDb.jdbc());
-		processor = new MailProcessor(TestDb.jdbc(), service, BODY_CHARS);
+		llm = mock(LlmClient.class);
+		given(llm.model()).willReturn("fake-model");
+		given(llm.chatJson(anyString(), anyString())).willThrow(new LlmException("가짜: 연결 안 됨", null));
+		processor = new MailProcessor(TestDb.jdbc(), service, new LlmMailClassifier(new LlmService(llm, TestDb.jdbc())),
+				BODY_CHARS);
 		inbox = new FakeMailSource();
 		user = TestDb.newUser();
 	}
@@ -266,9 +283,66 @@ class MailProcessorTest {
 		assertThat(event(mail)).containsEntry("status", "IGNORED").containsEntry("category", "IRRELEVANT");
 	}
 
-	// BR-MAIL-02: 규칙으로 정하지 못한 메일은 반영하지 않는다. LLM 분류(#9) 전까지는 확인함으로 보낸다.
+	void llmAnswers(String json) {
+		willReturn(new LlmReply(json, 120, 15)).given(llm).chatJson(anyString(), anyString());
+	}
+
+	Map<String, Object> llmCall(Mail mail) {
+		return TestDb.jdbc().sql("""
+				SELECT c.purpose, c.model, c.succeeded, c.input_tokens FROM llm_calls c
+				JOIN mail_events m ON m.id = c.mail_event_id WHERE m.user_id = ? AND m.message_id = ?""")
+			.params(user, mail.messageId())
+			.query()
+			.singleRow();
+	}
+
+	// BR-MAIL-03 (docs/규칙.md:66): 확신도 0.80은 반영한다. BR-LLM-01 (docs/규칙.md:25): 용도·모델·토큰·성공 여부와 대상 메일을 기록한다.
 	@Test
-	void BR_MAIL_02_규칙으로_못_정하면_확인함() {
+	void BR_MAIL_03_LLM_확신도_0_80이면_반영하고_호출을_기록() {
+		Application app = register("가짜상사", APPLIED);
+		llmAnswers("{\"category\":\"DOCUMENT_PASSED\",\"confidence\":0.80}");
+
+		Mail mail = receive("", "[가짜상사] 전형 결과 안내", "다음 전형에 함께하게 되었습니다.");
+
+		assertThat(current(app).stage()).isEqualTo(DOCUMENT_PASSED);
+		Map<String, Object> e = event(mail);
+		assertThat(e).containsEntry("status", "APPLIED").containsEntry("category", "DOCUMENT_PASSED")
+			.containsEntry("classified_by", "LLM");
+		assertThat((BigDecimal) e.get("confidence")).isEqualByComparingTo("0.80");
+		assertThat(llmCall(mail)).containsEntry("purpose", "MAIL_CLASSIFY").containsEntry("model", "fake-model")
+			.containsEntry("succeeded", true).containsEntry("input_tokens", 120);
+	}
+
+	// BR-MAIL-03: 0.80 미만(0.79)은 확인함. 분류와 확신도는 기록한다.
+	@Test
+	void BR_MAIL_03_LLM_확신도_0_79면_확인함() {
+		Application app = register("가짜상사", APPLIED);
+		llmAnswers("{\"category\":\"DOCUMENT_PASSED\",\"confidence\":0.79}");
+
+		Mail mail = receive("", "[가짜상사] 전형 결과 안내", "다음 전형에 함께하게 되었습니다.");
+
+		assertThat(current(app).stage()).isEqualTo(APPLIED);
+		Map<String, Object> e = event(mail);
+		assertThat(e).containsEntry("status", "IN_REVIEW").containsEntry("category", "DOCUMENT_PASSED")
+			.containsEntry("classified_by", "LLM").containsEntry("application_id", null);
+		assertThat((BigDecimal) e.get("confidence")).isEqualByComparingTo("0.79");
+	}
+
+	// BR-MAIL-03: 소수 둘째 자리 아래는 버려 0.799도 0.80 미만으로 본다(저장 칸 NUMERIC(3,2)과 판정을 맞춤).
+	@Test
+	void BR_MAIL_03_LLM_확신도_0_799는_확인함() {
+		Application app = register("가짜상사", APPLIED);
+		llmAnswers("{\"category\":\"DOCUMENT_PASSED\",\"confidence\":0.799}");
+
+		Mail mail = receive("", "[가짜상사] 전형 결과 안내", "");
+
+		assertThat(current(app).stage()).isEqualTo(APPLIED);
+		assertThat(event(mail)).containsEntry("status", "IN_REVIEW");
+	}
+
+	// BR-MAIL-02, BR-LLM-01: LLM 호출이 실패하면 분류 없이 확인함. 실패도 대상 메일과 함께 기록한다.
+	@Test
+	void BR_MAIL_02_LLM_실패면_확인함() {
 		Application app = register("가짜상사", APPLIED);
 
 		Mail mail = receive("", "[가짜상사] 안내드립니다", "일정을 확인해 주세요.");
@@ -276,6 +350,67 @@ class MailProcessorTest {
 		assertThat(current(app).stage()).isEqualTo(APPLIED);
 		assertThat(event(mail)).containsEntry("status", "IN_REVIEW").containsEntry("category", null)
 			.containsEntry("classified_by", null);
+		assertThat(llmCall(mail)).containsEntry("purpose", "MAIL_CLASSIFY").containsEntry("succeeded", false);
+	}
+
+	// BR-MAIL-02: JSON이 아니거나, 모르는 분류값이거나, 확신도가 없거나 0~1 밖이면 확인함.
+	@Test
+	void BR_MAIL_02_LLM_답이_이상하면_확인함() {
+		Application app = register("가짜상사", APPLIED);
+		List<String> answers = List.of("서류 합격입니다", "{\"category\":", "{\"category\":\"PASSED\",\"confidence\":0.95}",
+				"{\"category\":\"DOCUMENT_PASSED\"}", "{\"category\":\"DOCUMENT_PASSED\",\"confidence\":\"0.9\"}",
+				"{\"category\":\"DOCUMENT_PASSED\",\"confidence\":1.5}");
+
+		for (String answer : answers) {
+			llmAnswers(answer);
+			Mail mail = receive("", "[가짜상사] 전형 결과 안내", "");
+			assertThat(event(mail)).as(answer).containsEntry("status", "IN_REVIEW").containsEntry("category", null);
+		}
+		assertThat(current(app).stage()).isEqualTo(APPLIED);
+	}
+
+	// BR-MAIL-02: 코드 블록으로 감싼 답도 읽는다(#7과 같음).
+	@Test
+	void BR_MAIL_02_코드_블록으로_감싼_답도_읽는다() {
+		Application app = register("가짜상사", APPLIED);
+		llmAnswers("```json\n{\"category\":\"REJECTED\",\"confidence\":0.93}\n```");
+
+		receive("", "[가짜상사] 전형 결과 안내", "");
+
+		assertThat(current(app).outcome()).isEqualTo(Outcome.FAILED);
+	}
+
+	// BR-MAIL-02: 키워드 규칙으로 정한 메일은 LLM을 부르지 않는다.
+	@Test
+	void BR_MAIL_02_규칙으로_정하면_LLM을_부르지_않는다() {
+		register("가짜상사", APPLIED);
+
+		receive("", "[가짜상사] 서류 전형 합격", "");
+
+		then(llm).should(never()).chatJson(anyString(), anyString());
+	}
+
+	// LLM에는 메일 앞 MAX_CHARS자만 보낸다(#7의 MAX_CHARS 방식).
+	@Test
+	void LLM에는_메일_앞부분만_보낸다() {
+		llmAnswers("{\"category\":\"IRRELEVANT\",\"confidence\":0.9}");
+
+		receive("", "안내", "가".repeat(LlmMailClassifier.MAX_CHARS * 2));
+
+		ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
+		then(llm).should().chatJson(anyString(), sent.capture());
+		assertThat(sent.getValue()).hasSize(LlmMailClassifier.MAX_CHARS).startsWith("제목: 안내");
+	}
+
+	// BR-MAIL-05와 함께: LLM이 확신한 지원접수 메일도 매칭이 없으면 지원을 새로 만든다.
+	@Test
+	void BR_MAIL_05_LLM이_지원접수로_분류해도_새로_만든다() {
+		llmAnswers("{\"category\":\"RECEIVED\",\"confidence\":0.9}");
+
+		receive("", "[엘엘상사] 지원해 주셔서 감사합니다", "");
+
+		assertThat(service.list(user)).extracting(Application::companyName, Application::stage)
+			.containsExactly(org.assertj.core.groups.Tuple.tuple("엘엘상사", APPLIED));
 	}
 
 	// BR-PRG-05 (docs/규칙.md:47): 판정 함수가 확인함으로 보낸 메일도 매칭한 지원을 기록한다.
