@@ -59,10 +59,25 @@ public class ApplicationService {
 	}
 
 	public Application register(long userId, NewApplication input) {
-		ApplicationInfo info = validate(input.info());
 		Stage stage = input.stage() == null ? Stage.INTERESTED : input.stage(); // BR-APP-01
+		return insert(userId, validate(input.info()), stage, ChangeSource.MANUAL, null);
+	}
+
+	/** BR-PST-01: 붙여넣은 공고로 회사·공고·지원을 만든다. 처음 단계는 관심, 이력 출처는 공고 붙여넣기. */
+	public Application registerPasted(long userId, ApplicationInfo info, String rawText) {
+		ApplicationInfo valid = validate(info);
+		if (valid.postingTitle() == null) {
+			throw new IllegalArgumentException("공고 제목이 비었다");
+		}
+		if (rawText == null || rawText.isBlank()) {
+			throw new IllegalArgumentException("공고 원문이 비었다");
+		}
+		return insert(userId, valid, Stage.INTERESTED, ChangeSource.POSTING_PASTE, rawText);
+	}
+
+	private Application insert(long userId, ApplicationInfo info, Stage stage, ChangeSource source, String rawText) {
 		long companyId = companyId(userId, info.companyName());
-		Long postingId = info.postingTitle() == null ? null : insertPosting(userId, companyId, info);
+		Long postingId = info.postingTitle() == null ? null : insertPosting(userId, companyId, info, rawText);
 		Progress start = new Progress(stage, 1, Outcome.IN_PROGRESS);
 		long id = db.sql("""
 				INSERT INTO applications (user_id, company_id, posting_id, stage, stage_round, outcome)
@@ -70,7 +85,7 @@ public class ApplicationService {
 			.params(userId, companyId, postingId, stage.name(), start.round(), start.outcome().name())
 			.query(Long.class)
 			.single();
-		insertChange(id, start, ChangeSource.MANUAL, null); // I4: 처음 값도 이력에 둔다
+		insertChange(id, start, source, null); // I4: 처음 값도 이력에 둔다
 		return find(userId, id);
 	}
 
@@ -84,7 +99,7 @@ public class ApplicationService {
 			newPostingId = null;
 		}
 		else if (postingId == null) {
-			newPostingId = insertPosting(userId, companyId, valid);
+			newPostingId = insertPosting(userId, companyId, valid, null);
 		}
 		else {
 			db.sql("""
@@ -254,12 +269,12 @@ public class ApplicationService {
 			.single();
 	}
 
-	private long insertPosting(long userId, long companyId, ApplicationInfo info) {
+	private long insertPosting(long userId, long companyId, ApplicationInfo info, String rawText) {
 		// shortcut: 마감일은 한국 시간 그날 0시로 저장한다. 시각까지 받게 되면 API를 date-time으로 바꾼다.
 		return db.sql("""
-				INSERT INTO postings (user_id, company_id, title, url, deadline_at)
-				VALUES (?, ?, ?, ?, (CAST(? AS date))::timestamp AT TIME ZONE 'Asia/Seoul') RETURNING id""")
-			.params(userId, companyId, info.postingTitle(), info.postingUrl(), info.deadline())
+				INSERT INTO postings (user_id, company_id, title, url, deadline_at, raw_text)
+				VALUES (?, ?, ?, ?, (CAST(? AS date))::timestamp AT TIME ZONE 'Asia/Seoul', ?) RETURNING id""")
+			.params(userId, companyId, info.postingTitle(), info.postingUrl(), info.deadline(), rawText)
 			.query(Long.class)
 			.single();
 	}
