@@ -9,6 +9,7 @@ $ModelsDir = 'E:\ollama'
 $OllamaHost = '0.0.0.0:11434'
 $Port = 11434
 $RuleName = 'apply-log Ollama 11434 (LAN)'
+$TsRuleName = 'apply-log Ollama 11434 (Tailscale)'
 # 태그 출처: https://ollama.com/library/qwen3/tags (2026-11-30 확인)
 # qwen3:8b는 qwen3:8b-q4_K_M과 같은 파일이다.
 # qwen3:30b-a3b는 생각 전용 모델(thinking-2507)이라 생각을 끌 수 없다. 그래서 생각을 끌 수 있는 원래 하이브리드 Q4 태그를 쓴다.
@@ -62,8 +63,20 @@ try {
             -Action Allow -Profile Private -RemoteAddress LocalSubnet | Out-Null
         Ok "방화벽 규칙 추가: TCP $Port, Private 프로필, LocalSubnet만"
     }
+    # Tailscale이 있으면 tailnet 주소(100.64.0.0/10)에서만 오는 접속도 연다. Tailscale 어댑터는 '공용'으로 잡히기도 해서 프로필은 Any
+    $tsIp = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object IPAddress -match '^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.' | Select-Object -First 1).IPAddress
+    if ($tsIp) {
+        if (Get-NetFirewallRule -DisplayName $TsRuleName -ErrorAction SilentlyContinue) {
+            Skip "방화벽 규칙 '$TsRuleName'이 이미 있다."
+        } else {
+            New-NetFirewallRule -DisplayName $TsRuleName -Direction Inbound -Protocol TCP -LocalPort $Port `
+                -Action Allow -Profile Any -RemoteAddress 100.64.0.0/10 | Out-Null
+            Ok "방화벽 규칙 추가: TCP $Port, Tailscale 주소(100.64.0.0/10)만"
+        }
+    }
     $public = Get-NetConnectionProfile | Where-Object NetworkCategory -eq 'Public'
-    if ($public) {
+    if ($public -and -not $tsIp) {
         Warn "지금 네트워크($($public.Name -join ', '))가 '공용'이라 노트북이 접속하지 못한다. 설정 > 네트워크 > 네트워크 프로필을 '개인'으로 바꿀 것."
     }
 } catch { Fail "방화벽 규칙: $_" }
@@ -95,8 +108,9 @@ foreach ($m in $Models) {
 $ip = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } |
     ForEach-Object { $_.IPv4Address.IPAddress } |
     Where-Object { $_ -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)' } | Select-Object -First 1
-if (-not $ip) { Fail '사설 IP를 찾지 못했다. ipconfig로 IPv4 주소를 직접 확인할 것.' }
-Ok "데스크톱 사설 IP: $ip"
+if ($ip) { Ok "데스크톱 사설 IP: $ip" }
+elseif ($tsIp) { $ip = $tsIp; Ok "사설 IP가 없어 Tailscale IP를 쓴다: $ip (노트북도 Tailscale에 로그인해 있어야 한다)" }
+else { Fail '사설 IP도 Tailscale IP도 찾지 못했다. ipconfig로 IPv4 주소를 직접 확인할 것.' }
 Write-Host ''
 Write-Host '노트북 .env에 아래 줄을 넣는다:'
 Write-Host "LLM_BASE_URL=http://${ip}:$Port/v1" -ForegroundColor Cyan
