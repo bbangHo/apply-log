@@ -1,0 +1,505 @@
+<title>apply-log UI 설계</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* 레이아웃: 왼쪽 사이드바에서 고른 한 페이지만 보인다. 화면 목업은 실제 앱과 같은 토큰을 쓴다. */
+:root {
+  --bg: #f3f5f8; --surface: #ffffff; --sunken: #e9edf3; --line: #d9dfe8;
+  --ink: #18202e; --muted: #5a6578; --accent: #2b46c8; --accent-soft: #e4e9fb;
+  --pass: #157a3c; --pass-soft: #e1f3e7; --fail: #b4232c; --fail-soft: #fbe5e6;
+  --wait: #a35a06; --wait-soft: #fbefdc; --mail: #6b3fd1; --mail-soft: #eee7fb;
+  --sans: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --r: 8px; --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11151c; --surface: #19202a; --sunken: #222a36; --line: #2e3846;
+  --ink: #e6eaf1; --muted: #9aa5b6; --accent: #8a9cf5; --accent-soft: #252f55;
+  --pass: #6fd39a; --pass-soft: #173526; --fail: #f08a90; --fail-soft: #3d1d21;
+  --wait: #f0b25e; --wait-soft: #3a2a12; --mail: #b79bf5; --mail-soft: #2d2448; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11151c; --surface: #19202a; --sunken: #222a36; --line: #2e3846;
+  --ink: #e6eaf1; --muted: #9aa5b6; --accent: #8a9cf5; --accent-soft: #252f55;
+  --pass: #6fd39a; --pass-soft: #173526; --fail: #f08a90; --fail-soft: #3d1d21;
+  --wait: #f0b25e; --wait-soft: #3a2a12; --mail: #b79bf5; --mail-soft: #2d2448; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 15px/1.6 var(--sans); }
+.shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
+nav.side { background: var(--surface); border-right: 1px solid var(--line); padding-block: var(--s5); padding-inline: var(--s4); position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+nav.side h1 { font-size: 15px; margin: 0 0 var(--s4); letter-spacing: .02em; }
+nav.side .group { font-size: 12px; color: var(--muted); margin: var(--s4) 0 var(--s1); letter-spacing: .06em; }
+nav.side a { display: block; padding: 6px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; font-size: 14px; }
+nav.side a:hover { background: var(--sunken); }
+nav.side a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+main { padding-block: var(--s6); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); min-width: 0; }
+.page { max-width: 980px; margin: 0 auto; }
+.page h2 { font-size: 24px; margin: 0 0 var(--s2); text-wrap: balance; }
+.lead { color: var(--muted); margin: 0 0 var(--s5); }
+.lines p { margin: 0 0 6px; }
+h3 { font-size: 16px; margin: var(--s6) 0 var(--s3); }
+.note { border: 1px solid var(--line); background: var(--surface); border-radius: var(--r); padding: var(--s3) var(--s4); margin-top: var(--s4); }
+.note b { color: var(--wait); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 목업 공통 */
+.frame { border: 1px solid var(--line); border-radius: 12px; background: var(--bg); overflow: hidden; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); background: var(--surface); border-bottom: 1px solid var(--line); }
+.bar .brand { font-weight: 700; margin-right: auto; }
+.btn { font: inherit; font-size: 14px; border-radius: 6px; padding: 6px 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.danger { color: var(--fail); }
+.count { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--wait); color: var(--surface); font-size: 12px; text-align: center; font-family: var(--mono); }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--sunken); color: var(--muted); white-space: nowrap; }
+.chip.mail { background: var(--mail-soft); color: var(--mail); }
+.chip.paste { background: var(--accent-soft); color: var(--accent); }
+.stamp { display: inline-block; font-size: 12px; font-weight: 700; padding: 0 8px; border-radius: 4px; border: 1.5px solid currentColor; letter-spacing: .04em; }
+.stamp.pass { color: var(--pass); background: var(--pass-soft); }
+.stamp.fail { color: var(--fail); background: var(--fail-soft); }
+.stamp.gone { color: var(--muted); }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* 칸반 */
+.metrics { display: flex; flex-wrap: wrap; gap: var(--s5); padding: var(--s3) var(--s4); font-size: 13px; color: var(--muted); }
+.metrics b { color: var(--ink); font-size: 15px; }
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(190px, 1fr); gap: var(--s3); padding: var(--s4); overflow-x: auto; }
+.col { background: var(--sunken); border-radius: var(--r); padding: var(--s2); display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.col h4 { margin: 2px 4px 4px; font-size: 13px; display: flex; justify-content: space-between; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s3); display: flex; flex-direction: column; gap: 4px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.card:hover { border-color: var(--accent); }
+.card .co { font-weight: 600; }
+.card .ti { font-size: 13px; color: var(--muted); }
+.card .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+.card.ended { opacity: .62; }
+
+/* 상세 */
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: var(--s4); padding: var(--s4); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s4); min-width: 0; }
+.panel h4 { margin: 0 0 var(--s3); font-size: 14px; }
+dl.kv { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 6px var(--s3); margin: 0; font-size: 14px; }
+dl.kv dt { color: var(--muted); }
+dl.kv dd { margin: 0; }
+.timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s3); }
+.timeline li { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: var(--s3); align-items: start; font-size: 14px; }
+.timeline .when { color: var(--muted); font-size: 12px; }
+.timeline .reverted { text-decoration: line-through; color: var(--muted); }
+.timeline .why { font-size: 12px; color: var(--muted); }
+
+/* 폼 */
+.form { display: grid; gap: var(--s3); }
+.field { display: grid; gap: 4px; font-size: 13px; }
+.field input, .field select, .field textarea { font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); width: 100%; }
+.field textarea { min-height: 150px; resize: vertical; }
+.row { display: flex; flex-wrap: wrap; gap: var(--s2); justify-content: flex-end; }
+.modal-wrap { padding: var(--s6) var(--s4); background: color-mix(in srgb, var(--ink) 30%, var(--bg)); display: grid; place-items: center; }
+.modal { width: min(460px, 100%); background: var(--surface); border-radius: 12px; padding: var(--s5); border: 1px solid var(--line); }
+.modal h4 { margin: 0 0 var(--s4); }
+.hint { font-size: 13px; color: var(--muted); }
+.hint.warn { color: var(--wait); background: var(--wait-soft); padding: 6px 10px; border-radius: 6px; }
+
+/* 확인함 */
+.inbox { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); }
+.mailrow { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s3) var(--s4); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s3); align-items: center; }
+.mailrow .subj { font-weight: 600; }
+.mailrow .guess { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px; }
+.conf { font-family: var(--mono); font-size: 12px; }
+.mailrow .act { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.mailrow select { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+
+/* 설정 */
+.status { display: grid; gap: var(--s2); padding: var(--s4); }
+.st { display: grid; grid-template-columns: 24px 120px minmax(0, 1fr); gap: var(--s3); align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s3) var(--s4); font-size: 14px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; }
+.dot.ok { background: var(--pass); } .dot.no { background: var(--fail); }
+
+/* 흐름 */
+.flows { display: grid; gap: var(--s4); }
+.flow { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s4); }
+.flow h4 { margin: 0 0 var(--s2); font-size: 15px; }
+.steps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; }
+.steps span { background: var(--sunken); padding: 3px 10px; border-radius: 6px; }
+.steps i { color: var(--muted); font-style: normal; }
+
+/* 디자인 시스템 */
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s3); }
+.sw { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--surface); font-size: 13px; }
+.sw div { height: 48px; }
+.sw p { margin: 0; padding: 6px 10px; }
+.sw small { color: var(--muted); display: block; }
+.demo { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s4); }
+table.t { border-collapse: collapse; width: 100%; font-size: 14px; }
+table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 8px; text-align: left; vertical-align: top; }
+.tablewrap { overflow-x: auto; }
+.names { display: grid; gap: var(--s3); }
+.name { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s4); }
+.name strong { font-size: 18px; }
+.name.pick { border-color: var(--accent); }
+.name .tag { font-size: 12px; color: var(--accent); font-weight: 600; margin-left: 6px; }
+
+@media (max-width: 760px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  nav.side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  nav.side .links { display: flex; flex-wrap: wrap; gap: 4px; }
+  nav.side .group { width: 100%; margin: var(--s2) 0 0; }
+  .two { grid-template-columns: minmax(0, 1fr); }
+  .mailrow { grid-template-columns: minmax(0, 1fr); }
+  .st { grid-template-columns: 24px minmax(0, 1fr); }
+  .st span:last-child { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+
+<div class="shell">
+  <nav class="side" aria-label="페이지">
+    <h1>apply-log UI 설계 초안</h1>
+    <div class="links">
+      <div class="group">정할 것</div>
+      <a href="#decide">결정할 것</a>
+      <a href="#name">서비스 이름</a>
+      <div class="group">흐름</div>
+      <a href="#flow">사용자 흐름</a>
+      <div class="group">화면</div>
+      <a href="#kanban">칸반 (첫 화면)</a>
+      <a href="#detail">지원 상세·이력</a>
+      <a href="#new">지원 등록·수정</a>
+      <a href="#paste">공고 붙여넣기</a>
+      <a href="#inbox">확인함</a>
+      <a href="#settings">첫 실행·설정</a>
+      <div class="group">디자인 시스템</div>
+      <a href="#system">색·글꼴·간격</a>
+      <a href="#components">기본 컴포넌트</a>
+    </div>
+  </nav>
+
+  <main>
+    <!-- 결정할 것 -->
+    <section class="page" id="p-decide">
+      <h2>결정할 것</h2>
+      <p class="lead">이 초안에서 사용자가 정할 것만 모았습니다.</p>
+      <div class="tablewrap"><table class="t">
+        <tr><th>항목</th><th>추천안</th></tr>
+        <tr><td>서비스 이름</td><td>지원함 (<a href="#name">후보 보기</a>)</td></tr>
+        <tr><td>첫 화면</td><td>칸반. 지표 두 개를 칸반 위 한 줄에 둔다.</td></tr>
+        <tr><td>종료된 지원</td><td>마지막 단계 칸에 흐리게 남기고 합격·불합격 도장을 찍는다. 위쪽 토글로 숨길 수 있다.</td></tr>
+        <tr><td>지원 등록</td><td>"지원 추가" 버튼 하나에서 직접 입력과 공고 붙여넣기를 고른다.</td></tr>
+        <tr><td>단계 바꾸기</td><td>상세 화면에서만 바꾼다. 칸반 끌어 놓기는 1차에서 뺀다.</td></tr>
+        <tr><td>설정 화면</td><td>값은 <code>.env</code>에서만 바꾸고, 화면은 연결 상태만 보여 준다.</td></tr>
+        <tr><td>모바일</td><td>1차는 데스크톱 브라우저 기준. 좁은 화면에서는 칸반이 옆으로 밀린다.</td></tr>
+      </table></div>
+      <div class="note lines">
+        <p><b>API에 더 필요한 것 두 가지</b></p>
+        <p>단계 이력에 근거 메일 제목이 없습니다. 상세 화면에 "어떤 메일로 바뀌었는지" 보이려면 응답에 메일 제목을 더해야 합니다.</p>
+        <p>설정 화면에 쓸 연결 상태 API(LLM·Gmail·마지막 동기화 시각)가 없습니다. 화면 티켓에서 함께 만듭니다.</p>
+      </div>
+    </section>
+
+    <!-- 서비스 이름 -->
+    <section class="page" id="p-name" hidden>
+      <h2>서비스 이름</h2>
+      <p class="lead">apply-log는 임시 이름입니다.</p>
+      <div class="names">
+        <div class="name pick lines"><strong>지원함</strong><span class="tag">추천</span>
+          <p>받은편지함처럼 "지원한 것들이 모이는 곳"으로 읽힙니다.</p>
+          <p>확인함과 짝이 맞아 화면 이름이 자연스럽습니다.</p>
+        </div>
+        <div class="name lines"><strong>다음전형</strong>
+          <p>"다음은 무슨 전형인지"를 바로 떠올리게 합니다.</p>
+          <p>종료된 지원과는 어울리지 않습니다.</p>
+        </div>
+        <div class="name lines"><strong>합불노트</strong>
+          <p>취준생이 쓰는 말 "합불"을 그대로 씁니다.</p>
+          <p>결과만 적는 앱처럼 보일 수 있습니다.</p>
+        </div>
+      </div>
+      <p class="hint" style="margin-top:16px">레포 이름(apply-log)은 그대로 두고, 화면과 README 제목만 바꿉니다.</p>
+    </section>
+
+    <!-- 사용자 흐름 -->
+    <section class="page" id="p-flow" hidden>
+      <h2>사용자 흐름</h2>
+      <p class="lead">각 흐름은 화살표 순서대로 진행합니다.</p>
+      <div class="flows">
+        <div class="flow"><h4>첫 실행·설정</h4><div class="steps">
+          <span>.env 채우기</span><i>→</i><span>docker compose up</span><i>→</i><span>설정 화면에서 연결 상태 확인</span><i>→</i><span>지금 동기화</span><i>→</i><span>칸반</span></div></div>
+        <div class="flow"><h4>지원 직접 등록</h4><div class="steps">
+          <span>칸반</span><i>→</i><span>지원 추가</span><i>→</i><span>직접 입력</span><i>→</i><span>회사·공고·단계 입력</span><i>→</i><span>저장</span><i>→</i><span>칸반 해당 칸에 카드</span></div></div>
+        <div class="flow"><h4>공고 붙여넣기</h4><div class="steps">
+          <span>지원 추가</span><i>→</i><span>공고 붙여넣기</span><i>→</i><span>원문 붙여넣고 읽기</span><i>→</i><span>미리보기 확인·고치기</span><i>→</i><span>저장</span><i>→</i><span>관심 칸에 카드</span></div>
+          <p class="hint">LLM이 실패하면 같은 폼이 빈칸으로 열리고 직접 입력하라는 안내가 뜹니다.</p></div>
+        <div class="flow"><h4>메일 자동 반영 확인</h4><div class="steps">
+          <span>메일 도착</span><i>→</i><span>5분마다 동기화</span><i>→</i><span>카드가 다음 칸으로 이동</span><i>→</i><span>카드에 "메일" 표시</span></div></div>
+        <div class="flow"><h4>잘못 반영된 것 되돌리기</h4><div class="steps">
+          <span>카드 열기</span><i>→</i><span>단계 이력</span><i>→</i><span>메일 이력의 되돌리기</span><i>→</i><span>직전 단계로 복귀</span></div>
+          <p class="hint">메일로 새로 만든 지원의 첫 이력을 되돌리면 지원 삭제를 권합니다.</p></div>
+        <div class="flow"><h4>확인함 처리</h4><div class="steps">
+          <span>칸반 위 확인함 숫자</span><i>→</i><span>확인함</span><i>→</i><span>지원·분류 고르기</span><i>→</i><span>반영 또는 넘기기</span></div></div>
+        <div class="flow"><h4>상세·이력</h4><div class="steps">
+          <span>카드 클릭</span><i>→</i><span>정보·현재 단계</span><i>→</i><span>단계 바꾸기 또는 정보 수정</span><i>→</i><span>이력에 "수동"으로 남음</span></div></div>
+      </div>
+    </section>
+
+    <!-- 칸반 -->
+    <section class="page" id="p-kanban" hidden>
+      <h2>칸반 (첫 화면)</h2>
+      <p class="lead">카드를 누르면 상세 화면으로 갑니다. 목업 안의 카드와 버튼도 눌러 볼 수 있습니다.</p>
+      <div class="frame">
+        <div class="bar">
+          <span class="brand">지원함</span>
+          <a class="btn ghost" href="#inbox">확인함 <span class="count">3</span></a>
+          <button class="btn" type="button">지금 동기화</button>
+          <a class="btn primary" href="#new">+ 지원 추가</a>
+        </div>
+        <div class="metrics">
+          <span>자동 반영률 <b class="num">18/24</b> (75%)</span>
+          <span>분류 정확도 <b class="num">17/18</b> (94%)</span>
+          <span>마지막 동기화 3분 전</span>
+          <label style="margin-left:auto"><input type="checkbox" id="hide-ended"> 종료된 지원 숨기기</label>
+        </div>
+        <div class="board">
+          <div class="col"><h4>관심 <span class="num">2</span></h4>
+            <a class="card" href="#detail"><span class="co">가나소프트</span><span class="ti">백엔드 신입</span><span class="meta"><span class="chip paste">공고</span>마감 12/10</span></a>
+            <a class="card" href="#detail"><span class="co">다라랩스</span><span class="ti">서버 개발자</span><span class="meta"><span class="chip">수동</span>상시</span></a>
+          </div>
+          <div class="col"><h4>지원완료 <span class="num">3</span></h4>
+            <a class="card" href="#detail"><span class="co">마바커머스</span><span class="ti">Java 백엔드</span><span class="meta"><span class="chip mail">메일</span>12/01</span></a>
+            <a class="card" href="#detail"><span class="co">사아페이</span><span class="ti">플랫폼 엔지니어</span><span class="meta"><span class="chip">수동</span>11/28</span></a>
+            <a class="card ended" href="#detail"><span class="co">자차모빌리티</span><span class="ti">백엔드</span><span class="meta"><span class="stamp fail">불합격</span></span></a>
+          </div>
+          <div class="col"><h4>서류통과 <span class="num">1</span></h4>
+            <a class="card" href="#detail"><span class="co">카타헬스</span><span class="ti">서버 신입</span><span class="meta"><span class="chip mail">메일</span>11/30</span></a>
+          </div>
+          <div class="col"><h4>코딩테스트·과제 <span class="num">1</span></h4>
+            <a class="card" href="#detail"><span class="co">파하게임즈</span><span class="ti">게임 서버</span><span class="meta"><span class="chip mail">메일</span>12/03 마감</span></a>
+          </div>
+          <div class="col"><h4>면접 <span class="num">2</span></h4>
+            <a class="card" href="#detail"><span class="co">가나소프트</span><span class="ti">플랫폼팀</span><span class="meta"><span class="chip mail">메일</span>2차</span></a>
+            <a class="card ended" href="#detail"><span class="co">하나클라우드</span><span class="ti">백엔드</span><span class="meta"><span class="stamp pass">합격</span>2차</span></a>
+          </div>
+        </div>
+      </div>
+      <div class="note lines">
+        <p>칸은 단계 다섯 개입니다. 최종 합격은 단계가 아니라 결과라서 도장으로 보입니다.</p>
+        <p>카드의 "메일" 표시는 마지막 변경이 메일로 생겼다는 뜻입니다.</p>
+        <p>면접 카드에는 차수(2차)가 붙습니다.</p>
+      </div>
+    </section>
+
+    <!-- 상세 -->
+    <section class="page" id="p-detail" hidden>
+      <h2>지원 상세·이력</h2>
+      <p class="lead">정보, 현재 단계, 단계 이력을 한 화면에서 봅니다.</p>
+      <div class="frame">
+        <div class="bar"><a class="btn ghost" href="#kanban">← 칸반</a><span class="brand">가나소프트 · 플랫폼팀</span><a class="btn" href="#new">정보 수정</a><button class="btn danger" type="button">삭제</button></div>
+        <div class="two">
+          <div class="panel">
+            <h4>정보</h4>
+            <dl class="kv">
+              <dt>회사</dt><dd>가나소프트</dd>
+              <dt>공고</dt><dd>플랫폼팀 백엔드 개발자</dd>
+              <dt>마감</dt><dd class="num">2026-12-10</dd>
+              <dt>링크</dt><dd><a href="#detail">공고 열기</a></dd>
+            </dl>
+            <h4 style="margin-top:20px">현재 단계</h4>
+            <div class="form">
+              <div class="field"><label for="d-stage">단계</label><select id="d-stage"><option>관심</option><option>지원완료</option><option>서류통과</option><option>코딩테스트·과제</option><option selected>면접</option></select></div>
+              <div class="field"><label for="d-round">차수</label><input id="d-round" type="number" value="2" min="1"></div>
+              <div class="field"><label for="d-outcome">결과</label><select id="d-outcome"><option selected>진행중</option><option>합격</option><option>불합격</option><option>포기</option></select></div>
+              <div class="row"><button class="btn primary" type="button">단계 저장</button></div>
+            </div>
+          </div>
+          <div class="panel">
+            <h4>단계 이력</h4>
+            <ol class="timeline">
+              <li><span class="when num">12/02 10:14</span><span>면접 2차<br><span class="why">메일: "[가나소프트] 2차 면접 안내"</span></span><span><span class="chip mail">메일</span> <button class="btn ghost" type="button">되돌리기</button></span></li>
+              <li><span class="when num">11/30 09:02</span><span>면접 1차<br><span class="why">메일: "[가나소프트] 서류 전형 결과 안내"</span></span><span class="chip mail">메일</span></li>
+              <li><span class="when num">11/29 21:40</span><span class="reverted">불합격<br><span class="why">되돌림 · 틀린 분류로 표시됨</span></span><span class="chip mail">메일</span></li>
+              <li><span class="when num">11/20 13:11</span><span>지원완료</span><span class="chip">수동</span></li>
+              <li><span class="when num">11/18 08:55</span><span>관심</span><span class="chip paste">공고</span></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+      <div class="note lines">
+        <p>되돌리기 버튼은 메일로 생긴 이력에만 있습니다.</p>
+        <p>가장 최근 이력이 아닌 것을 되돌리면 "이 시점으로 되돌리기"와 "틀린 분류로만 표시" 중 하나를 고르는 창이 뜹니다.</p>
+        <p>삭제는 화면 안 확인 창에서 한 번 더 묻습니다.</p>
+      </div>
+    </section>
+
+    <!-- 등록·수정 -->
+    <section class="page" id="p-new" hidden>
+      <h2>지원 등록·수정</h2>
+      <p class="lead">"지원 추가"를 누르면 먼저 방법을 고르고, 직접 입력이면 이 창이 뜹니다.</p>
+      <div class="frame"><div class="modal-wrap"><div class="modal">
+        <h4>지원 추가</h4>
+        <div class="row" style="justify-content:flex-start;margin-bottom:16px"><button class="btn primary" type="button">직접 입력</button><a class="btn" href="#paste">공고 붙여넣기</a></div>
+        <form class="form" onsubmit="event.preventDefault()">
+          <div class="field"><label for="n-co">회사 이름 *</label><input id="n-co" value="마바커머스"></div>
+          <div class="field"><label for="n-title">공고 제목</label><input id="n-title" value="Java 백엔드 개발자"></div>
+          <div class="field"><label for="n-url">공고 링크</label><input id="n-url" placeholder="https://"></div>
+          <div class="field"><label for="n-deadline">마감일</label><input id="n-deadline" type="date" value="2026-12-15"></div>
+          <div class="field"><label for="n-stage">처음 단계</label><select id="n-stage"><option>관심</option><option selected>지원완료</option><option>서류통과</option><option>코딩테스트·과제</option><option>면접</option></select></div>
+          <div class="row"><a class="btn ghost" href="#kanban">취소</a><button class="btn primary" type="submit">저장</button></div>
+        </form>
+      </div></div></div>
+      <div class="note lines">
+        <p>수정할 때는 같은 창에서 "처음 단계" 칸만 빠집니다. 단계는 상세 화면에서 바꿉니다.</p>
+        <p>공고 제목을 지우면 공고 연결이 끊깁니다.</p>
+      </div>
+    </section>
+
+    <!-- 공고 붙여넣기 -->
+    <section class="page" id="p-paste" hidden>
+      <h2>공고 붙여넣기</h2>
+      <p class="lead">원문을 붙여넣고 "읽기"를 누르면 오른쪽 미리보기가 채워집니다.</p>
+      <div class="frame"><div class="two">
+        <div class="panel form">
+          <div class="field"><label for="p-raw">공고 원문</label><textarea id="p-raw">[가나소프트] 플랫폼팀 백엔드 개발자 채용
+마감: 12월 10일
+자격 요건: Java, Spring 경험 ...</textarea></div>
+          <div class="row"><button class="btn primary" type="button">읽기</button></div>
+        </div>
+        <div class="panel form">
+          <h4>미리보기 (고칠 수 있음)</h4>
+          <div class="field"><label for="p-co">회사 이름 *</label><input id="p-co" value="가나소프트"></div>
+          <div class="field"><label for="p-title">공고 제목 *</label><input id="p-title" value="플랫폼팀 백엔드 개발자"></div>
+          <div class="field"><label for="p-deadline">마감일</label><input id="p-deadline" type="date" value="2026-12-10"></div>
+          <p class="hint warn">읽지 못한 칸이 있으면 이 자리에 "직접 입력해 주세요"가 뜹니다.</p>
+          <div class="row"><a class="btn ghost" href="#kanban">취소</a><button class="btn primary" type="button">저장하고 관심에 넣기</button></div>
+        </div>
+      </div></div>
+      <div class="note lines">
+        <p>읽는 데 몇 초 걸리므로 "읽기" 버튼은 누르면 "읽는 중"으로 바뀝니다.</p>
+        <p>저장하면 관심 칸에 카드가 생기고, 이력 출처는 "공고"입니다.</p>
+      </div>
+    </section>
+
+    <!-- 확인함 -->
+    <section class="page" id="p-inbox" hidden>
+      <h2>확인함</h2>
+      <p class="lead">앱이 확신하지 못한 메일이 여기 모입니다. 한 줄씩 반영하거나 넘깁니다.</p>
+      <div class="frame">
+        <div class="bar"><a class="btn ghost" href="#kanban">← 칸반</a><span class="brand">확인함 <span class="count">3</span></span></div>
+        <div class="inbox">
+          <div class="mailrow">
+            <div><div class="subj">[안내] 채용 전형 진행 관련 안내드립니다</div>
+              <div class="guess"><span>추측</span><span class="chip">면접</span><span class="conf">0.72</span><span>· 12/02 받음</span></div></div>
+            <div class="act">
+              <label class="hint" for="i1-app">지원</label><select id="i1-app"><option>가나소프트 · 플랫폼팀</option><option>카타헬스 · 서버 신입</option></select>
+              <label class="hint" for="i1-cat">분류</label><select id="i1-cat"><option selected>면접</option><option>서류합격</option><option>불합격</option></select>
+              <button class="btn primary" type="button">반영</button><button class="btn ghost" type="button">넘기기</button>
+            </div>
+          </div>
+          <div class="mailrow">
+            <div><div class="subj">지원해 주셔서 감사합니다</div>
+              <div class="guess"><span>추측</span><span class="chip">지원접수</span><span class="conf">1.00</span><span>· 후보 지원 2개 (회사 이름이 둘 다 맞음)</span></div></div>
+            <div class="act">
+              <label class="hint" for="i2-app">지원</label><select id="i2-app"><option>골라 주세요</option><option>마바커머스 · Java 백엔드</option><option>마바커머스 · 데이터</option></select>
+              <label class="hint" for="i2-cat">분류</label><select id="i2-cat"><option selected>지원접수</option></select>
+              <button class="btn primary" type="button">반영</button><button class="btn ghost" type="button">넘기기</button>
+            </div>
+          </div>
+          <div class="mailrow">
+            <div><div class="subj">Your application update</div>
+              <div class="guess"><span>추측</span><span class="chip">분류 실패</span><span>· 후보 지원 없음</span></div></div>
+            <div class="act">
+              <label class="hint" for="i3-app">지원</label><select id="i3-app"><option>골라 주세요</option><option>하나클라우드 · 백엔드</option></select>
+              <label class="hint" for="i3-cat">분류</label><select id="i3-cat"><option>골라 주세요</option><option>불합격</option></select>
+              <button class="btn primary" type="button">반영</button><button class="btn ghost" type="button">넘기기</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="note lines">
+        <p>후보 지원이 하나면 미리 골라 둡니다.</p>
+        <p>지원을 고르지 않으면 반영 버튼이 눌리지 않습니다.</p>
+        <p>본문은 목록에 없습니다. 본문 미리보기가 필요하면 API에 본문 앞부분을 더해야 합니다.</p>
+      </div>
+    </section>
+
+    <!-- 설정 -->
+    <section class="page" id="p-settings" hidden>
+      <h2>첫 실행·설정</h2>
+      <p class="lead">값은 <code>.env</code>에서 바꾸고, 이 화면은 연결이 되는지만 보여 줍니다.</p>
+      <div class="frame">
+        <div class="bar"><a class="btn ghost" href="#kanban">← 칸반</a><span class="brand">설정</span><button class="btn primary" type="button">지금 동기화</button></div>
+        <div class="status">
+          <div class="st"><span class="dot ok"></span><b>LLM</b><span>qwen3:8b 연결됨 · 데스크톱 Ollama</span></div>
+          <div class="st"><span class="dot ok"></span><b>Gmail</b><span>채용 라벨 연결됨 · 마지막 동기화 12/02 10:14</span></div>
+          <div class="st"><span class="dot no"></span><b>Gmail (실패 예시)</b><span>앱 비밀번호가 틀렸습니다. .env의 GMAIL_APP_PASSWORD를 확인하세요.</span></div>
+        </div>
+      </div>
+      <div class="note lines">
+        <p>처음 켰을 때 연결이 하나라도 안 되면 칸반 대신 이 화면이 먼저 뜹니다.</p>
+        <p>오류 문장에는 고칠 <code>.env</code> 항목 이름을 넣습니다.</p>
+      </div>
+    </section>
+
+    <!-- 디자인 시스템: 색·글꼴·간격 -->
+    <section class="page" id="p-system" hidden>
+      <h2>색·글꼴·간격</h2>
+      <p class="lead">밝은 테마와 어두운 테마 모두 같은 토큰 이름을 씁니다.</p>
+      <h3>색</h3>
+      <div class="swatches">
+        <div class="sw"><div style="background:var(--bg)"></div><p>--bg<small>바탕</small></p></div>
+        <div class="sw"><div style="background:var(--surface)"></div><p>--surface<small>카드·패널</small></p></div>
+        <div class="sw"><div style="background:var(--ink)"></div><p>--ink<small>본문 글자</small></p></div>
+        <div class="sw"><div style="background:var(--accent)"></div><p>--accent<small>주요 버튼·선택</small></p></div>
+        <div class="sw"><div style="background:var(--mail)"></div><p>--mail<small>메일로 바뀐 것</small></p></div>
+        <div class="sw"><div style="background:var(--pass)"></div><p>--pass<small>합격</small></p></div>
+        <div class="sw"><div style="background:var(--fail)"></div><p>--fail<small>불합격·삭제</small></p></div>
+        <div class="sw"><div style="background:var(--wait)"></div><p>--wait<small>확인 필요</small></p></div>
+      </div>
+      <h3>글꼴</h3>
+      <div class="lines">
+        <p>본문과 제목: IBM Plex Sans KR (400, 500, 600, 700)</p>
+        <p>숫자·날짜·확신도: IBM Plex Mono, 자릿수 맞춤</p>
+        <p>크기: 12 / 13 / 14 / 15(기본) / 16 / 24</p>
+      </div>
+      <h3>간격</h3>
+      <div class="lines">
+        <p>4 / 8 / 12 / 16 / 24 / 32 픽셀만 씁니다.</p>
+        <p>모서리: 카드·패널 8, 버튼·입력 6, 창 12.</p>
+      </div>
+    </section>
+
+    <!-- 기본 컴포넌트 -->
+    <section class="page" id="p-components" hidden>
+      <h2>기본 컴포넌트</h2>
+      <p class="lead">카드, 버튼, 배지, 창, 폼 다섯 가지로 모든 화면을 만듭니다.</p>
+      <h3>버튼</h3>
+      <div class="demo"><button class="btn primary" type="button">저장</button><button class="btn" type="button">지금 동기화</button><button class="btn ghost" type="button">취소</button><button class="btn danger" type="button">삭제</button></div>
+      <h3>배지</h3>
+      <div class="demo"><span class="chip">수동</span><span class="chip mail">메일</span><span class="chip paste">공고</span><span class="stamp pass">합격</span><span class="stamp fail">불합격</span><span class="stamp gone">포기</span><span class="count">3</span></div>
+      <h3>카드</h3>
+      <div class="demo"><a class="card" href="#detail" style="width:220px"><span class="co">카타헬스</span><span class="ti">서버 신입</span><span class="meta"><span class="chip mail">메일</span>11/30</span></a>
+        <a class="card ended" href="#detail" style="width:220px"><span class="co">하나클라우드</span><span class="ti">백엔드</span><span class="meta"><span class="stamp pass">합격</span>2차</span></a></div>
+      <h3>폼</h3>
+      <div class="demo form" style="display:grid;max-width:360px"><div class="field"><label for="c-in">회사 이름 *</label><input id="c-in" placeholder="회사 이름"></div><p class="hint warn">회사 이름을 입력해 주세요.</p></div>
+      <h3>창</h3>
+      <div class="frame"><div class="modal-wrap"><div class="modal lines">
+        <h4>이 지원을 삭제할까요?</h4>
+        <p>단계 이력과 공고가 함께 지워집니다.</p>
+        <p>연결된 메일 기록은 남고 연결만 끊깁니다.</p>
+        <div class="row" style="margin-top:16px"><button class="btn ghost" type="button">취소</button><button class="btn primary" type="button" style="background:var(--fail);border-color:var(--fail)">삭제</button></div>
+      </div></div></div>
+    </section>
+  </main>
+</div>
+
+<script>
+  const pages = ['decide','name','flow','kanban','detail','new','paste','inbox','settings','system','components'];
+  function show() {
+    const id = pages.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'decide';
+    for (const p of pages) document.getElementById('p-' + p).hidden = p !== id;
+    document.querySelectorAll('nav.side a').forEach(a => {
+      if (a.getAttribute('href') === '#' + id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    window.scrollTo(0, 0);
+  }
+  addEventListener('hashchange', show);
+  document.getElementById('hide-ended').addEventListener('change', e => {
+    document.querySelectorAll('#p-kanban .card.ended').forEach(c => c.hidden = e.target.checked);
+  });
+  show();
+</script>
