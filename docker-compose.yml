@@ -26,7 +26,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-applylog}
       # ADR 0003: 기본은 호스트에 설치한 Ollama
       LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
-      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:8b}
       LLM_API_KEY: ${LLM_API_KEY:-}
       # 빈 값으로 두면 reasoning_effort를 보내지 않는다 (콜론 없는 -: 빈 값은 그대로 둔다)
       LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT-none}
