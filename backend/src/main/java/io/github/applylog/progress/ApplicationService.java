@@ -31,8 +31,9 @@ public class ApplicationService {
 
 	private static final String SELECT_CHANGE = """
 			SELECT s.id, s.stage, s.stage_round, s.outcome, s.source, s.mail_event_id, s.reverted_at, s.created_at,
-			       s.application_id
-			FROM stage_changes s""";
+			       s.application_id, m.subject AS mail_subject
+			FROM stage_changes s
+			LEFT JOIN mail_events m ON m.id = s.mail_event_id""";
 
 	private static final RowMapper<Application> APPLICATION = (rs, i) -> new Application(rs.getLong("id"),
 			rs.getString("company_name"), rs.getString("title"), rs.getString("url"),
@@ -42,7 +43,8 @@ public class ApplicationService {
 	private static final RowMapper<StageChange> CHANGE = (rs, i) -> new StageChange(rs.getLong("id"),
 			Stage.valueOf(rs.getString("stage")), rs.getInt("stage_round"), Outcome.valueOf(rs.getString("outcome")),
 			ChangeSource.valueOf(rs.getString("source")), rs.getObject("mail_event_id", Long.class),
-			rs.getObject("reverted_at", OffsetDateTime.class), rs.getObject("created_at", OffsetDateTime.class));
+			rs.getString("mail_subject"), rs.getObject("reverted_at", OffsetDateTime.class),
+			rs.getObject("created_at", OffsetDateTime.class));
 
 	private final JdbcClient db;
 

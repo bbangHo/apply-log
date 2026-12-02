@@ -134,7 +134,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** 동기화 진행 상황. 동기화 중에도 바로 답한다 (첫 동기화의 "24통 중 12통"). */
+        get: operations["getSyncState"];
         put?: never;
         /**
          * 메일 수동 동기화. 메일함에서 메일을 읽어 기록하고, 분류·매칭해 지원에 반영한다.
@@ -244,6 +245,88 @@ export interface paths {
         put?: never;
         /** 공고 붙여넣기 저장 (BR-PST-01). 회사·공고·지원을 만든다. 지원의 처음 단계는 관심이고, 단계 이력(공고 붙여넣기)을 하나 남긴다. */
         post: operations["savePosting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posting-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 공고 분석 작업 목록 (최근 순). 칸반은 끝나지 않은 작업을 '분석 중'·'확인 필요' 카드로 보여 준다. */
+        get: operations["listPostingJobs"];
+        put?: never;
+        /**
+         * 공고로 지원 추가 (BR-PST-02). 공고 링크나 공고 글을 받으면 바로 작업을 만들어 돌려주고, 분석은 뒤에서 한다.
+         *     링크는 서버가 한 번 읽어 글자만 뽑는다 (BR-URL-01). 내부 주소로 가는 링크는 읽지 않는다 (BR-URL-03).
+         *     분석이 끝나면 공고 붙여넣기 등록(BR-PST-01)으로 지원을 만들고 작업이 DONE이 된다. 화면은 목록을 다시 읽어 결과를 본다.
+         */
+        post: operations["startPostingJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posting-jobs/{id}/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 공고 분석 작업 id */
+                id: components["parameters"]["PostingJobId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 링크를 못 읽었거나 회사·제목을 못 찾은 작업에 공고 글을 넣어 다시 분석한다. */
+        post: operations["supplyPostingJobText"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/posting-jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 공고 분석 작업 id */
+                id: components["parameters"]["PostingJobId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 결과를 본 작업을 지운다. 만든 지원은 남는다. */
+        delete: operations["dismissPostingJob"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * LLM 서버와 Gmail에 실제로 붙어 연결을 확인한다 (BR-SET-01). 몇 초 걸릴 수 있다.
+         *     실패 문장에는 고칠 .env 항목 이름이 들어 있다. 첫 실행·설정 화면이 쓴다.
+         */
+        get: operations["getStatus"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -394,6 +477,65 @@ export interface components {
             /** @description 붙여넣은 공고 원문 */
             rawText: string;
         };
+        /** @description 공고로 지원 추가. 링크와 공고 글 중 하나는 있어야 한다. 둘 다 있으면 공고 글을 분석하고 링크는 공고에 남긴다. */
+        PostingJobRequest: {
+            /** Format: uri */
+            url?: string | null;
+            rawText?: string | null;
+        };
+        /** @description 공고 분석 작업 (BR-PST-02) */
+        PostingJob: {
+            /** Format: int64 */
+            id: number;
+            /** @description 공고 링크. 공고 글만 받았으면 null */
+            url: string | null;
+            /**
+             * @description ANALYZING 분석 중, DONE 지원을 만들었다(applicationId),
+             *     NEEDS_TEXT 링크를 못 읽었다(공고 글을 받는다, BR-URL-02),
+             *     NEEDS_INPUT 회사 이름·공고 제목을 못 찾았거나 LLM이 실패했다(공고 글을 다시 받거나 직접 입력한다)
+             * @enum {string}
+             */
+            status: "ANALYZING" | "DONE" | "NEEDS_TEXT" | "NEEDS_INPUT";
+            /** @description 실패 이유. 화면에 그대로 보여 준다 */
+            detail: string | null;
+            /**
+             * Format: int64
+             * @description 만든 지원 (DONE일 때)
+             */
+            applicationId: number | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @description 연결 상태 (BR-SET-01) */
+        Status: {
+            llm: {
+                ok: boolean;
+                model: string;
+                /** @description 화면에 그대로 보여 줄 문장. 실패면 고칠 .env 항목 이름이 들어 있다 */
+                detail: string;
+            };
+            gmail: {
+                /** @description .env에 주소·앱 비밀번호·라벨이 다 있다 */
+                configured: boolean;
+                ok: boolean;
+                detail: string;
+            };
+        };
+        /** @description 동기화 진행 상황 */
+        SyncState: {
+            running: boolean;
+            /** @description 이번 동기화에서 처리한 메일 수 */
+            processed: number;
+            /** @description 이번에 읽을 새 메일 수. 모르면 null */
+            total: number | null;
+            /**
+             * Format: date-time
+             * @description 마지막으로 성공한 동기화 시각. 앱을 켠 뒤 아직 없으면 null
+             */
+            lastSyncedAt: string | null;
+            /** @description 마지막 동기화가 실패했으면 그 이유 */
+            lastError: string | null;
+        };
         /** @description 공고 원문에서 뽑은 값. 못 뽑은 값은 null이다. */
         PostingDraft: {
             companyName: string | null;
@@ -451,6 +593,8 @@ export interface components {
     parameters: {
         /** @description 지원 id */
         ApplicationId: number;
+        /** @description 공고 분석 작업 id */
+        PostingJobId: number;
         /** @description 메일 id */
         MailId: number;
     };
@@ -719,6 +863,26 @@ export interface operations {
             };
         };
     };
+    getSyncState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 진행 상황 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncState"];
+                };
+            };
+        };
+    };
     syncMail: {
         parameters: {
             query?: never;
@@ -899,6 +1063,153 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listPostingJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 작업 목록 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostingJob"][];
+                };
+            };
+        };
+    };
+    startPostingJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostingJobRequest"];
+            };
+        };
+        responses: {
+            /** @description 만든 작업 (보통 ANALYZING) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostingJob"];
+                };
+            };
+            /** @description 링크와 공고 글이 모두 없거나, 링크가 http·https 주소가 아님 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    supplyPostingJobText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 공고 분석 작업 id */
+                id: components["parameters"]["PostingJobId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostingText"];
+            };
+        };
+        responses: {
+            /** @description 다시 분석하는 작업 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostingJob"];
+                };
+            };
+            /** @description 공고 글이 비었음 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 작업 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 분석 중이거나 끝난 작업 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    dismissPostingJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 공고 분석 작업 id */
+                id: components["parameters"]["PostingJobId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 지움 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 작업 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 연결 상태 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Status"];
+                };
             };
         };
     };

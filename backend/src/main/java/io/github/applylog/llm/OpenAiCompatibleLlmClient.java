@@ -11,6 +11,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 /** OpenAI 호환 /chat/completions 클라이언트 (ADR 0003). 기본은 호스트 Ollama, .env로 주소·모델·키를 바꾼다. */
 @Component
@@ -59,6 +60,37 @@ class OpenAiCompatibleLlmClient implements LlmClient {
 	@Override
 	public String model() {
 		return model;
+	}
+
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	record ModelList(List<ModelId> data) {
+	}
+
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	record ModelId(String id) {
+	}
+
+	/** GET /models로 서버가 떠 있는지, 쓸 모델이 있는지 본다. 모델을 메모리에 올리지는 않는다. */
+	@Override
+	public LlmCheck check() {
+		ModelList list;
+		try {
+			list = http.get().uri("/models").retrieve().body(ModelList.class);
+		}
+		catch (RestClientResponseException e) {
+			int code = e.getStatusCode().value();
+			return new LlmCheck(false, model, code == 401 || code == 403
+					? "LLM 서버가 키를 거절했어요. .env의 LLM_API_KEY를 확인하세요."
+					: "LLM 서버가 " + code + " 응답을 줬어요. .env의 LLM_BASE_URL을 확인하세요.");
+		}
+		catch (RestClientException e) {
+			return new LlmCheck(false, model, "LLM 서버에 연결하지 못했어요. Ollama가 켜져 있는지, .env의 LLM_BASE_URL을 확인하세요.");
+		}
+		boolean found = list != null && list.data() != null
+				&& list.data().stream().anyMatch(m -> model.equals(m.id()));
+		return found ? new LlmCheck(true, model, model + " 연결됨")
+				: new LlmCheck(false, model, "LLM 서버에 " + model + " 모델이 없어요. ollama pull " + model
+						+ "을 실행하거나 .env의 LLM_MODEL을 확인하세요.");
 	}
 
 	@Override
