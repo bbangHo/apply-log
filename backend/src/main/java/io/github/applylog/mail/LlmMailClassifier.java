@@ -31,6 +31,10 @@ class LlmMailClassifier {
 			- FINAL_PASSED: 최종 합격
 			- REJECTED: 불합격
 			- IRRELEVANT: 지원 진행과 상관없는 메일(뉴스레터, 채용 광고 등)
+			한 메일에 여러 내용이 있으면 이 메일이 처음 알리는 전형 결과로 고른다.
+			- 서류 합격을 알리면서 면접 일정을 함께 안내하면 DOCUMENT_PASSED다. 서류 결과 없이 면접 일정만 안내하면 INTERVIEW다.
+			- 불합격을 알리면 "이력서를 보관하겠다", "다른 자리가 생기면 연락하겠다" 같은 말이 있어도 REJECTED다. 영어 메일도 같다.
+			- '합격' 단어 없이 입사 제안(오퍼)을 하면 FINAL_PASSED다.
 			confidence는 이 분류가 맞을 가능성이다. 애매하면 낮게 준다.""";
 
 	private final LlmService llm;
