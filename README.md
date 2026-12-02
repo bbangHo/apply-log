@@ -95,6 +95,35 @@ OpenAI 호환 유료 API를 쓸 수 있습니다. `LLM_BASE_URL`, `LLM_API_KEY`,
 - **`.env`는 커밋하지 않습니다.** 앱 비밀번호와 API 키가 들어 있습니다. `.gitignore`에 이미 들어 있습니다.
 - **실제 메일은 커밋하지 않습니다.** 테스트와 프로토타입에는 지어낸 메일만 씁니다. 실제 메일을 보관할 때는 `.gitignore`에 들어 있는 `private/` 폴더에 둡니다.
 
+## 글꼴
+
+앱과 디자인 파일 모두 [Pretendard](https://github.com/orioncactus/pretendard)(SIL OFL, 무료)를 씁니다.
+
+### 앱 화면 (도커로 띄울 때)
+
+따로 할 일이 없습니다.
+글꼴 파일은 `frontend`의 npm 패키지 `pretendard`(버전 고정 `1.3.9`)에 들어 있고, 빌드할 때 앱에 함께 묶입니다.
+PC에 Pretendard가 없어도 `docker compose up --build`로 띄운 화면은 같은 글꼴로 보입니다.
+브라우저는 화면에 나온 글자에 필요한 조각만 내려받습니다.
+
+### 디자인 파일 (FigCraft로 열 때)
+
+`docs/ui/지원함-디자인.figcraft`는 PC에 설치된 글꼴을 씁니다.
+Pretendard가 없으면 다른 글꼴로 바뀌어 보이고, 글자 폭이 달라져 줄바꿈과 크기가 어긋납니다.
+파일을 열기 전에 아래 네 굵기를 설치하세요.
+
+- Windows (관리자 권한 필요 없음): PowerShell에서 실행합니다.
+  ```powershell
+  $dst = "$env:LOCALAPPDATA\Microsoft\Windows\Fonts"; New-Item -ItemType Directory -Force $dst | Out-Null
+  foreach ($w in 'Regular','Medium','SemiBold','Bold') {
+    $f = "Pretendard-$w.otf"
+    Invoke-WebRequest "https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/public/static/$f" -OutFile "$dst\$f"
+    New-ItemProperty 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts' -Name "Pretendard $w (OpenType)" -Value "$dst\$f" -Force | Out-Null
+  }
+  ```
+- macOS: `brew install --cask font-pretendard`
+- 설치한 뒤 FigCraft를 다시 켭니다. 이미 켜 둔 상태라면 메뉴에서 글꼴 다시 읽기(`text.rescanFonts`)를 실행합니다.
+
 ## 문서
 
 - [제품 정의](docs/제품-정의.md)

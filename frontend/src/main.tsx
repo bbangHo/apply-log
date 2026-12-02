@@ -1,6 +1,12 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { components } from './api/schema'
+// 글꼴은 설치 여부와 상관없이 같게 보이도록 앱에 묶어 둔다 (README "글꼴")
+import 'pretendard/dist/web/static/Pretendard-Regular.css'
+import 'pretendard/dist/web/static/Pretendard-Medium.css'
+import 'pretendard/dist/web/static/Pretendard-SemiBold.css'
+import 'pretendard/dist/web/static/Pretendard-Bold.css'
+import './index.css'
 
 type Health = components['schemas']['Health']
 
