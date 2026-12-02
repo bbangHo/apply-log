@@ -131,13 +131,15 @@ class ApplicationControllerTest {
 	@Test
 	void 단계_이력() throws Exception {
 		given(service.stageChanges(ME, 7)).willReturn(List.of(
-				new StageChange(1, Stage.APPLIED, 1, Outcome.IN_PROGRESS, ChangeSource.MANUAL, null, null, T),
-				new StageChange(2, Stage.INTERVIEW, 2, Outcome.IN_PROGRESS, ChangeSource.MAIL, 9L, T, T)));
+				new StageChange(1, Stage.APPLIED, 1, Outcome.IN_PROGRESS, ChangeSource.MANUAL, null, null, null, T),
+				new StageChange(2, Stage.INTERVIEW, 2, Outcome.IN_PROGRESS, ChangeSource.MAIL, 9L, "면접 일정 안내", T,
+						T)));
 
 		mvc.perform(get("/api/applications/7/stage-changes"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$[1].source").value("MAIL"))
 			.andExpect(jsonPath("$[1].mailEventId").value(9))
+			.andExpect(jsonPath("$[1].mailSubject").value("면접 일정 안내"))
 			.andExpect(jsonPath("$[1].revertedAt").exists())
 			.andExpect(jsonPath("$[0].createdAt").exists());
 	}

@@ -488,6 +488,14 @@ class ApplicationServiceTest {
 			assertThat(TestDb.misclassified(ids[2])).isTrue();
 		}
 
+		@Test
+		void 메일_출처_이력은_근거_메일_제목을_함께_준다() {
+			long[] ids = TestDb.applicationWithMailFirstChange(user);
+
+			assertThat(service.stageChanges(user, ids[0])).singleElement()
+				.satisfies(c -> assertThat(c.mailSubject()).isEqualTo("제목"));
+		}
+
 		@Test // docs/규칙.md:57
 		void 직전_이력이_없으면_이_시점으로를_골라도_되돌리지_않는다() {
 			long[] ids = TestDb.applicationWithMailFirstChange(user);

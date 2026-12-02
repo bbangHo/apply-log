@@ -7,10 +7,11 @@ import java.util.Date;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.function.Consumer;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.function.IntConsumer;
 
+import io.github.applylog.text.HtmlText;
 import jakarta.mail.Address;
+import jakarta.mail.AuthenticationFailedException;
 import jakarta.mail.Folder;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
@@ -77,6 +78,12 @@ class ImapMailSource implements MailSource {
 
 	@Override
 	public void read(long userId, Consumer<Mail> handler) {
+		read(userId, n -> {
+		}, handler);
+	}
+
+	@Override
+	public void read(long userId, IntConsumer onTotal, Consumer<Mail> handler) {
 		if (!enabled()) {
 			return;
 		}
@@ -86,7 +93,7 @@ class ImapMailSource implements MailSource {
 			Folder folder = store.getFolder(label);
 			folder.open(Folder.READ_ONLY);
 			try (folder) {
-				readNew(userId, (UIDFolder) folder, handler);
+				readNew(userId, (UIDFolder) folder, onTotal, handler);
 			}
 		}
 		catch (MessagingException e) {
@@ -94,12 +101,41 @@ class ImapMailSource implements MailSource {
 		}
 	}
 
-	private void readNew(long userId, UIDFolder folder, Consumer<Mail> handler) throws MessagingException {
+	/** BR-SET-01: 실패하면 고칠 .env 항목 이름을 넣어 알려 준다. */
+	@Override
+	public Optional<MailCheck> check() {
+		if (!enabled()) {
+			return Optional.of(new MailCheck(false, false,
+					".env의 GMAIL_ADDRESS, GMAIL_APP_PASSWORD, GMAIL_LABEL 중 비어 있는 값이 있어요."));
+		}
+		try (Store store = Session.getInstance(new Properties()).getStore(protocol)) {
+			store.connect(host, port, address, password);
+			Folder folder = store.getFolder(label);
+			if (!folder.exists()) {
+				return Optional.of(new MailCheck(true, false,
+						"Gmail에 '" + label + "' 라벨이 없어요. .env의 GMAIL_LABEL을 확인하세요."));
+			}
+			return Optional.of(new MailCheck(true, true, "'" + label + "' 라벨 연결됨 · 메일 " + folder.getMessageCount() + "통"));
+		}
+		catch (AuthenticationFailedException e) {
+			return Optional.of(new MailCheck(true, false,
+					"Gmail 로그인에 실패했어요. .env의 GMAIL_ADDRESS와 GMAIL_APP_PASSWORD(앱 비밀번호 16자리)를 확인하세요."));
+		}
+		catch (MessagingException e) {
+			return Optional.of(new MailCheck(true, false, "Gmail에 연결하지 못했어요. 인터넷 연결을 확인하세요."));
+		}
+	}
+
+	private void readNew(long userId, UIDFolder folder, IntConsumer onTotal, Consumer<Mail> handler)
+			throws MessagingException {
 		long validity = folder.getUIDValidity();
 		// BR-MAIL-08: UIDVALIDITY가 바뀌었으면 처음부터. 다시 읽은 메일은 BR-MAIL-06이 거른다.
 		long from = position(userId).filter(p -> p[0] == validity).map(p -> p[1] + 1).orElse(1L);
 		int count = 0;
-		for (Message message : folder.getMessagesByUID(from, UIDFolder.LASTUID)) {
+		Message[] messages = folder.getMessagesByUID(from, UIDFolder.LASTUID);
+		boolean onlyOld = messages.length == 1 && folder.getUID(messages[0]) < from;
+		onTotal.accept(onlyOld ? 0 : messages.length);
+		for (Message message : messages) {
 			long uid = folder.getUID(message);
 			if (uid < from) {
 				continue; // "n:*"는 새 메일이 없어도 마지막 메일 하나를 돌려준다
@@ -176,29 +212,8 @@ class ImapMailSource implements MailSource {
 		return null;
 	}
 
-	private static final Pattern NUMERIC_ENTITY = Pattern.compile("&#(?:[xX]([0-9a-fA-F]{1,6})|([0-9]{1,7}));");
-
-	// shortcut: 정규식으로 태그만 걷어낸다. 분류·매칭에 쓸 글자만 있으면 된다. 표·인용 구조가 필요해지면 HTML 파서를 들인다.
 	static String htmlToText(String html) {
-		String text = html.replaceAll("(?is)<(style|script|head)\\b.*?</\\1\\s*>", " ")
-			.replaceAll("(?is)<!--.*?-->", " ")
-			.replaceAll("(?i)<br\\s*/?>|</(p|div|tr|li|h[1-6])\\s*>", "\n")
-			.replaceAll("(?i)</t[dh]\\s*>", " ")
-			.replaceAll("(?s)<[^>]*>", "") // <b> 같은 글자 꾸밈 태그가 낱말을 끊지 않게 빈 문자열로
-			.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
-			.replace("&#39;", "'");
-		Matcher m = NUMERIC_ENTITY.matcher(text);
-		StringBuilder out = new StringBuilder();
-		while (m.find()) {
-			int code = m.group(1) != null ? Integer.parseInt(m.group(1), 16) : Integer.parseInt(m.group(2));
-			String ch = Character.isValidCodePoint(code) ? Character.toString(code) : " ";
-			m.appendReplacement(out, Matcher.quoteReplacement(ch));
-		}
-		m.appendTail(out);
-		return out.toString().replace("&amp;", "&") // 마지막에 바꿔야 "&amp;lt;"가 "<"로 두 번 풀리지 않는다
-			.replaceAll("[ \\t\\x0B\\f\\r]+", " ")
-			.replaceAll(" *\\n[ \\n]*", "\n")
-			.strip();
+		return HtmlText.toText(html);
 	}
 
 }

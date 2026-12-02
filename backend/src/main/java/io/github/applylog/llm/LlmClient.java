@@ -15,4 +15,9 @@ public interface LlmClient {
 	 */
 	LlmReply chatJson(String system, String user);
 
+	/** 연결 확인 (BR-SET-01). 테스트용 가짜는 늘 연결된 것으로 본다. */
+	default LlmCheck check() {
+		return new LlmCheck(true, model(), model() + " 연결됨");
+	}
+
 }

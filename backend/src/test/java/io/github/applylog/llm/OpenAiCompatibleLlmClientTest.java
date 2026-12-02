@@ -72,8 +72,46 @@ class OpenAiCompatibleLlmClientTest {
 		assertThatThrownBy(() -> serve(500, "{\"error\":\"model not found\"}", "", "none").chatJson("s", "u"))
 			.isInstanceOf(LlmException.class);
 		stop();
+		server = null;
 		assertThatThrownBy(() -> serve(200, "{\"choices\":[]}", "", "none").chatJson("s", "u"))
 			.isInstanceOf(LlmException.class);
+	}
+
+	OpenAiCompatibleLlmClient models(int status, String response) throws IOException {
+		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/v1/models", ex -> {
+			byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
+			ex.getResponseHeaders().add("Content-Type", "application/json");
+			ex.sendResponseHeaders(status, bytes.length);
+			ex.getResponseBody().write(bytes);
+			ex.close();
+		});
+		server.start();
+		String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+		return new OpenAiCompatibleLlmClient(url, "qwen3:8b", "", "none", Duration.ofSeconds(5));
+	}
+
+	@Test // BR-SET-01
+	void 연결_확인은_모델이_있는지_본다() throws IOException {
+		assertThat(models(200, "{\"data\":[{\"id\":\"qwen3:8b\"}]}").check().ok()).isTrue();
+		stop();
+		server = null;
+
+		LlmCheck missing = models(200, "{\"data\":[{\"id\":\"llama3\"}]}").check();
+		assertThat(missing.ok()).isFalse();
+		assertThat(missing.detail()).contains("LLM_MODEL", "ollama pull qwen3:8b");
+	}
+
+	@Test // BR-SET-01
+	void 연결_확인_실패는_고칠_env_항목을_알린다() throws IOException {
+		assertThat(models(401, "{}").check().detail()).contains("LLM_API_KEY");
+		stop();
+		server = null;
+
+		LlmClient down = new OpenAiCompatibleLlmClient("http://127.0.0.1:1/v1", "qwen3:8b", "", "none",
+				Duration.ofSeconds(2));
+		assertThat(down.check().ok()).isFalse();
+		assertThat(down.check().detail()).contains("LLM_BASE_URL");
 	}
 
 }

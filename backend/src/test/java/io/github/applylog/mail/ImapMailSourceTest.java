@@ -177,6 +177,48 @@ class ImapMailSourceTest {
 		assertThat(mail.body()).isEqualTo("본문입니다");
 	}
 
+	@Test
+	void 읽기_전에_새_메일_수를_알린다() throws Exception {
+		put(LABEL, "하나", "본문");
+		put(LABEL, "둘", "본문");
+		List<Integer> totals = new ArrayList<>();
+
+		source.read(user, totals::add, mail -> {
+		});
+		source.read(user, totals::add, mail -> {
+		});
+
+		assertThat(totals).containsExactly(2, 0); // 두 번째는 새 메일이 없다
+	}
+
+	@Test // BR-SET-01
+	void 연결_확인_성공이면_라벨과_메일_수() throws Exception {
+		put(LABEL, "하나", "본문");
+
+		assertThat(source.check()).hasValueSatisfying(c -> {
+			assertThat(c.ok()).isTrue();
+			assertThat(c.detail()).contains("채용", "1통");
+		});
+	}
+
+	@Test // BR-SET-01
+	void 연결_확인_실패는_고칠_env_항목을_알린다() {
+		ImapMailSource wrongPassword = new ImapMailSource(TestDb.jdbc(), "imap", "localhost",
+				server.getImap().getPort(), ADDRESS, "틀린-비밀번호", LABEL);
+		ImapMailSource noLabel = new ImapMailSource(TestDb.jdbc(), "imap", "localhost", server.getImap().getPort(),
+				ADDRESS, PASSWORD, "없는라벨");
+
+		assertThat(wrongPassword.check()).hasValueSatisfying(c -> {
+			assertThat(c.ok()).isFalse();
+			assertThat(c.detail()).contains("GMAIL_APP_PASSWORD");
+		});
+		assertThat(noLabel.check()).hasValueSatisfying(c -> assertThat(c.detail()).contains("GMAIL_LABEL"));
+		assertThat(source("").check()).hasValueSatisfying(c -> {
+			assertThat(c.configured()).isFalse();
+			assertThat(c.detail()).contains("GMAIL_ADDRESS");
+		});
+	}
+
 	long mailEvents() {
 		return TestDb.jdbc().sql("SELECT count(*) FROM mail_events WHERE user_id = ?").param(user)
 			.query(Long.class).single();
